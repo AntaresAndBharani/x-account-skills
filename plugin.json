@@ -1,0 +1,25 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "x-account-skills",
+  "displayName": "X Account Skills",
+  "version": "1.0.0",
+  "description": "Twelve skills and nine zero-dependency tools to draft, humanize, plan, and audit X (Twitter) content in your own voice without auto-posting.",
+  "author": {
+    "name": "AntaresAndBharani",
+    "url": "https://github.com/AntaresAndBharani"
+  },
+  "homepage": "https://github.com/AntaresAndBharani/x-account-skills",
+  "repository": "https://github.com/AntaresAndBharani/x-account-skills",
+  "license": "MIT",
+  "keywords": [
+    "x",
+    "twitter",
+    "threads",
+    "content",
+    "writing",
+    "humanizer",
+    "social",
+    "marketing",
+    "analytics"
+  ]
+}
