@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- **Claude Code GitHub App Workflows (`v1.3.0` Standard)**:
+  - Interactive `@claude` workflow [`.github/workflows/claude.yml`](.github/workflows/claude.yml) using floating latest Sonnet High + Opus Advisor (`--model sonnet --effort high --advisor opus`, `settings: '{"advisorModel": "opus"}'`), `actions/checkout@v7` for SHA-256 repository compatibility, and graceful skip when `CLAUDE_CODE_OAUTH_TOKEN` is absent.
+  - Automated PR review, auto-fix, and auto-merge workflow [`.github/workflows/pr-review.yml`](.github/workflows/pr-review.yml) + [`.github/workflows/prompts/pr-review.md`](.github/workflows/prompts/pr-review.md) polling `Validate & Test` on the exact `CURRENT_SHA`, enforcing headless CI hardening (`--permission-mode default`, `--disallowedTools "Agent,Task"`, synchronous foreground execution, fail-fast missing-verdict guard), round-cap escalation (`ROUND_CAP: 3`), and zero-token `[skip pr-review]` fast-path recovery.
+  - Zero-dependency `unittest` workflow contract suite in [`tests/test_claude_workflows.py`](tests/test_claude_workflows.py).
+
+## [1.0.0] - 2026-12-06
+
+### Added
+- Initial Antigravity-native X account skills plugin (`plugin.json`), shared guardrail rule (`rules/x-account-guardrails.md`), 12 `/x-*` skills, 9 zero-dependency Python 3 tools, and automated plugin validation & unittest suite.
