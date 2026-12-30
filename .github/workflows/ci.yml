@@ -19,5 +19,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Validate Antigravity plugin & skills
         run: python3 tests/validate_plugin.py
+      - name: Validate vendored Claude plugins
+        run: python3 .github/workflows/scripts/sync_claude_plugins.py --check
       - name: Run tool unit tests
         run: python3 -m unittest discover -s tests -v
