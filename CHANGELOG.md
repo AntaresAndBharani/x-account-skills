@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Companion PWA hardening (`app/`, `skills/x-clean/`)**: unauthenticated localhost mode now only answers `/api/*` requests with a loopback `Host` header (DNS-rebinding guard; use `--bind lan|tailscale` behind reverse proxies); failed PIN/token attempts are limited to 10 per client IP with a 15-minute lockout (HTTP 429) across `/api/auth/login` and `X-Coach-Token`; static-file containment uses `Path.is_relative_to`; imported `following.js` profile URLs are restricted to `https://` X/Twitter hosts (`safe_profile_url()` in `cleaner.py`, mirrored by `safeXUrl()` in `app.js`). Regression tests in [`tests/test_security_hardening.py`](tests/test_security_hardening.py).
+
 ### Fixed
 - A malformed `conversation_id` emitted by `agy` mid-stream no longer aborts Coach Chat (`state.set_coach_conversation_id` now clears it instead of raising); `sync_claude_plugins.py` ignores runtime `__pycache__`/`*.pyc` files when verifying vendored plugins.
 
