@@ -371,6 +371,21 @@
     toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
   }
 
+  // Only link to https:// X/Twitter URLs (rejects javascript:, data:, third-party hosts).
+  const SAFE_X_HOSTS = ["x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"];
+  function safeXUrl(raw) {
+    if (!raw) return "";
+    try {
+      const u = new URL(String(raw));
+      if (u.protocol !== "https:" || !SAFE_X_HOSTS.includes(u.hostname) || u.username || u.password || u.port) {
+        return "";
+      }
+      return u.href;
+    } catch (_e) {
+      return "";
+    }
+  }
+
   function el(tag, attrs = {}, children = []) {
     const node = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -762,10 +777,11 @@
         },
       });
     const btns = [];
-    if (acc.profile_url) {
+    const profileHref = safeXUrl(acc.profile_url);
+    if (profileHref) {
       btns.push(
         el("a", {
-          href: acc.profile_url,
+          href: profileHref,
           target: "_blank",
           rel: "noopener noreferrer",
           class: "btn small secondary",

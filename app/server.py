@@ -21,6 +21,8 @@ import mimetypes
 import re
 import secrets
 import sys
+import threading
+import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -36,6 +38,8 @@ from app import agy_client, state, tools_bridge  # noqa: E402
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 MAX_BODY_BYTES = 10 * 1024 * 1024  # 10 MB
 COOKIE_NAME = "x_coach_session"
+MAX_AUTH_FAILURES = 10  # failed PIN/token attempts per client IP before lockout
+AUTH_LOCKOUT_SECONDS = 15 * 60
 
 
 def _is_loopback_host(host: str) -> bool:
@@ -45,6 +49,17 @@ def _is_loopback_host(host: str) -> bool:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
+
+
+def _host_header_hostname(host_hdr: str) -> str:
+    """Return the lower-cased hostname portion of an HTTP `Host` header (port stripped)."""
+    h = (host_hdr or "").strip().lower()
+    if h.startswith("["):
+        end = h.find("]")
+        return h[1:end] if end != -1 else ""
+    if h.count(":") == 1:
+        h = h.split(":", 1)[0]
+    return h
 
 
 def _resolve_bind_host(bind: str | None, host: str | None) -> str:
@@ -85,8 +100,28 @@ class CoachServer(ThreadingHTTPServer):
         self.auth_pin = auth_pin or f"{secrets.randbelow(900000) + 100000}"
         self.auth_token = auth_token or secrets.token_urlsafe(24)
         self.sessions: set[str] = set()
+        self._auth_failures: dict[str, list[float]] = {}
+        self._auth_lock = threading.Lock()
         state.ensure_ready(self.state_dir)
         super().__init__(server_address, CoachRequestHandler)
+
+    def auth_locked_out(self, client: str) -> bool:
+        now = time.monotonic()
+        with self._auth_lock:
+            recent = [t for t in self._auth_failures.get(client, []) if now - t < AUTH_LOCKOUT_SECONDS]
+            if recent:
+                self._auth_failures[client] = recent
+            else:
+                self._auth_failures.pop(client, None)
+            return len(recent) >= MAX_AUTH_FAILURES
+
+    def record_auth_failure(self, client: str) -> None:
+        with self._auth_lock:
+            self._auth_failures.setdefault(client, []).append(time.monotonic())
+
+    def clear_auth_failures(self, client: str) -> None:
+        with self._auth_lock:
+            self._auth_failures.pop(client, None)
 
 
 class CoachRequestHandler(BaseHTTPRequestHandler):
@@ -135,11 +170,13 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
         if not self.server.require_auth:
             return True
         token_hdr = self.headers.get("X-Coach-Token", "")
-        if token_hdr and (
-            hmac.compare_digest(token_hdr, self.server.auth_token)
-            or hmac.compare_digest(token_hdr, self.server.auth_pin)
-        ):
-            return True
+        client = self.client_address[0]
+        if token_hdr and not self.server.auth_locked_out(client):
+            if hmac.compare_digest(token_hdr, self.server.auth_token) or hmac.compare_digest(
+                token_hdr, self.server.auth_pin
+            ):
+                return True
+            self.server.record_auth_failure(client)
         cookie_hdr = self.headers.get("Cookie", "")
         if cookie_hdr:
             c = http.cookies.SimpleCookie()
@@ -182,7 +219,7 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
         if not rel_path or rel_path == "/":
             rel_path = "/index.html"
         target = (STATIC_DIR / rel_path.lstrip("/")).resolve()
-        if not str(target).startswith(str(STATIC_DIR.resolve())) or not target.is_file():
+        if not target.is_relative_to(STATIC_DIR.resolve()) or not target.is_file():
             target = STATIC_DIR / "index.html"
             if not target.is_file():
                 self._error("Not found", 404)
@@ -207,7 +244,17 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _host_ok(self) -> bool:
+        """Block DNS-rebinding: unauthenticated loopback mode only answers loopback Host headers."""
+        if self.server.require_auth:
+            return True
+        hostname = _host_header_hostname(self.headers.get("Host", ""))
+        return bool(hostname) and _is_loopback_host(hostname)
+
     def _check_api_guards(self, path: str, *, mutating: bool = False) -> bool:
+        if not self._host_ok():
+            self._error("Host header not allowed", HTTPStatus.FORBIDDEN)
+            return False
         if mutating and not self._csrf_ok():
             self._error("CSRF origin mismatch", HTTPStatus.FORBIDDEN)
             return False
@@ -342,16 +389,22 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
             body = self._read_json()
 
             if path == "/api/auth/login":
+                client = self.client_address[0]
+                if self.server.auth_locked_out(client):
+                    self._error("Too many failed attempts; try again later", HTTPStatus.TOO_MANY_REQUESTS)
+                    return
                 secret = str(body.get("pin") or body.get("token") or "")
                 if secret and (
                     hmac.compare_digest(secret, self.server.auth_pin)
                     or hmac.compare_digest(secret, self.server.auth_token)
                 ):
+                    self.server.clear_auth_failures(client)
                     sid = secrets.token_urlsafe(24)
                     self.server.sessions.add(sid)
                     cookie = f"{COOKIE_NAME}={sid}; Path=/; HttpOnly; SameSite=Strict"
                     self._json({"ok": True}, extra_headers={"Set-Cookie": cookie})
                 else:
+                    self.server.record_auth_failure(client)
                     self._error("Invalid PIN or token", HTTPStatus.UNAUTHORIZED)
                 return
 
