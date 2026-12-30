@@ -92,7 +92,8 @@ def plugin_files(plugin_dir: Path) -> dict[str, Path]:
     return {
         p.relative_to(plugin_dir).as_posix(): p
         for p in sorted(plugin_dir.rglob("*"))
-        if p.is_file()
+        # Ignore interpreter bytecode caches (gitignored, generated at runtime by plugin hooks).
+        if p.is_file() and "__pycache__" not in p.relative_to(plugin_dir).parts and p.suffix != ".pyc"
     }
 
 

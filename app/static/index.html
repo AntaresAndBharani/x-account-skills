@@ -117,11 +117,14 @@
             <p class="muted">4 compounding phases &middot; 26 two-week sprints &middot; explicit phase gates</p>
           </div>
           <div class="btn-row">
+            <span id="sprint-last-meta" class="meta-pill hidden"></span>
             <button id="btn-gen-plan" class="btn secondary">Generate Sprint Plan (agy)</button>
             <button id="btn-gen-retro" class="btn secondary">Run Sprint Retro (agy)</button>
             <button id="btn-advance-sprint" class="btn primary">Advance Sprint</button>
           </div>
         </header>
+
+        <div id="agy-bar-sprint" class="agy-bar-slot"></div>
 
         <div class="grid two-col">
           <div class="card">
@@ -143,8 +146,9 @@
           <div class="card chat-card">
             <div class="card-head">
               <h2>Coach Chat (<code>agy</code> streaming)</h2>
-              <span class="muted">Uses voice.md &amp; sprint.md</span>
+              <span id="coach-conv-label" class="muted small-text mono">Uses voice.md &amp; sprint.md</span>
             </div>
+            <div id="agy-bar-coach" class="agy-bar-slot"></div>
             <div id="chat-log" class="chat-log"></div>
             <form id="chat-form" class="chat-form">
               <textarea id="chat-input" rows="2" placeholder="Ask your coach about today's post, replies, or sprint pace..."></textarea>
@@ -184,10 +188,12 @@
               </select>
               <input id="studio-topic" type="text" placeholder="Topic / angle label (optional)">
             </div>
+            <div id="agy-bar-studio" class="agy-bar-slot"></div>
             <textarea id="studio-brief" rows="3" placeholder="Idea, source note, or tweet you are replying to..."></textarea>
             <div class="btn-row">
               <button id="btn-studio-generate" class="btn primary">Draft with agy</button>
               <button id="btn-studio-humanize" class="btn secondary">Apply Humanizer</button>
+              <span id="studio-last-meta" class="meta-pill hidden"></span>
             </div>
             <hr class="divider">
             <label for="studio-editor" class="field-label">Draft Editor (live X-weighted count &amp; lint)</label>
@@ -239,11 +245,14 @@
             <p class="muted">ToS-safe hybrid import &middot; 4 buckets &middot; protected whitelist &middot; daily manual batch cap</p>
           </div>
           <div class="btn-row">
+            <span id="cleaner-last-meta" class="meta-pill hidden"></span>
             <button id="btn-clean-offline" class="btn secondary">Offline Quick Score</button>
             <button id="btn-clean-ai" class="btn secondary">AI Classify (agy)</button>
             <button id="btn-clean-promote" class="btn primary">Promote VIPs &rarr; plan.md</button>
           </div>
         </header>
+
+        <div id="agy-bar-cleaner" class="agy-bar-slot"></div>
 
         <div class="grid two-col">
           <div class="card">
@@ -327,7 +336,10 @@
         </div>
 
         <div class="card">
-          <h2>Settings</h2>
+          <div class="card-head">
+            <h2>Settings &amp; Global <code>agy</code> Defaults</h2>
+            <button id="btn-refresh-agy" type="button" class="btn secondary small">Refresh agy models</button>
+          </div>
           <form id="settings-form" class="grid two-col">
             <label>
               <span class="field-label">Target Followers</span>
@@ -338,12 +350,25 @@
               <input id="set-daily-cap" type="number" min="1" max="100" value="30">
             </label>
             <label>
-              <span class="field-label">agy Model Override (blank = default)</span>
-              <input id="set-agy-model" type="text" placeholder="Use default agy model">
+              <span class="field-label">Default Model (<code>--model</code>)</span>
+              <div class="settings-model-row">
+                <select id="set-agy-model-select">
+                  <option value="">Default (CLI)</option>
+                  <option value="__custom__">Custom slug...</option>
+                </select>
+                <input id="set-agy-model" type="text" placeholder="Custom slug" class="hidden">
+              </div>
             </label>
             <label>
-              <span class="field-label">agy Effort (blank = default)</span>
-              <input id="set-agy-effort" type="text" placeholder="low | medium | high">
+              <span class="field-label">Default Effort (<code>--effort</code>)</span>
+              <select id="set-agy-effort">
+                <option value="">CLI default</option>
+                <option value="low">low</option>
+                <option value="medium">medium</option>
+                <option value="high">high</option>
+                <option value="xhigh">xhigh</option>
+                <option value="max">max</option>
+              </select>
             </label>
             <label>
               <span class="field-label">Bulk Follow-Triage Effort</span>
@@ -351,9 +376,48 @@
                 <option value="low">low (fast)</option>
                 <option value="medium">medium</option>
                 <option value="high">high</option>
+                <option value="xhigh">xhigh</option>
+                <option value="max">max</option>
                 <option value="">default</option>
               </select>
             </label>
+            <label>
+              <span class="field-label">Default Agent (<code>--agent</code>)</span>
+              <select id="set-agy-agent">
+                <option value="">Default agent</option>
+              </select>
+            </label>
+            <label>
+              <span class="field-label">Execution Mode (<code>--mode</code>)</span>
+              <select id="set-agy-mode">
+                <option value="">CLI default</option>
+                <option value="default">default</option>
+                <option value="plan">plan</option>
+                <option value="accept-edits">accept-edits</option>
+                <option value="auto">auto</option>
+              </select>
+            </label>
+            <label>
+              <span class="field-label">Print Timeout (<code>--print-timeout</code>)</span>
+              <select id="set-agy-timeout">
+                <option value="">No limit (0s)</option>
+                <option value="1m">1m</option>
+                <option value="2m">2m</option>
+                <option value="5m">5m</option>
+                <option value="10m">10m</option>
+                <option value="20m">20m</option>
+              </select>
+            </label>
+            <div class="checkbox-row">
+              <label class="toggle-label">
+                <input id="set-agy-sandbox" type="checkbox">
+                OS Sandbox (<code>--sandbox</code>)
+              </label>
+              <label class="toggle-label">
+                <input id="set-agy-disable-slash" type="checkbox">
+                Disable slash commands
+              </label>
+            </div>
             <div class="align-end">
               <button type="submit" class="btn primary">Save Settings</button>
             </div>

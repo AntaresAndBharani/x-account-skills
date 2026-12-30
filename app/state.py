@@ -13,9 +13,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from app import tools_bridge
+from app import agy_client, tools_bridge
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+AGY_SURFACES: tuple[str, ...] = ("coach_chat", "studio", "sprint_actions", "cleaner")
+_SURFACE_META_PREFIX = "agy_surface_"
+_COACH_CONV_META_KEY = "agy_conversation_id"
+_COACH_CONTINUE_META_KEY = "agy_continue_session"
 
 
 def _load_script_module(name: str, rel_path: str):
@@ -80,6 +84,25 @@ def list_state_files(state_dir: Path) -> list[dict[str, Any]]:
     return out
 
 
+def _empty_surface_override() -> dict[str, Any]:
+    return {
+        "model": "",
+        "effort": "",
+        "agent": "",
+        "mode": "",
+        "timeout": "",
+        "sandbox": False,
+        "disable_slash_commands": False,
+    }
+
+
+def _validate_surface(surface: str) -> str:
+    s = str(surface or "").strip().lower()
+    if s not in AGY_SURFACES:
+        raise ValueError(f"Unknown agy surface: {surface!r} (valid: {', '.join(AGY_SURFACES)})")
+    return s
+
+
 def get_settings(state_dir: Path) -> dict[str, Any]:
     ensure_ready(state_dir)
     conn = sprint_mod.connect_db(state_dir)
@@ -96,6 +119,11 @@ def get_settings(state_dir: Path) -> dict[str, Any]:
             "agy_model": sprint_mod.get_meta(conn, "agy_model", "") or "",
             "agy_effort": sprint_mod.get_meta(conn, "agy_effort", "") or "",
             "agy_triage_effort": sprint_mod.get_meta(conn, "agy_triage_effort", "low") or "low",
+            "agy_agent": sprint_mod.get_meta(conn, "agy_agent", "") or "",
+            "agy_mode": sprint_mod.get_meta(conn, "agy_mode", "") or "",
+            "agy_timeout": sprint_mod.get_meta(conn, "agy_timeout", "") or "",
+            "agy_sandbox": sprint_mod.get_meta(conn, "agy_sandbox", "0") == "1",
+            "agy_disable_slash_commands": sprint_mod.get_meta(conn, "agy_disable_slash_commands", "0") == "1",
         }
     finally:
         conn.close()
@@ -103,6 +131,25 @@ def get_settings(state_dir: Path) -> dict[str, Any]:
 
 def update_settings(state_dir: Path, updates: dict[str, Any]) -> dict[str, Any]:
     ensure_ready(state_dir)
+    agy_updates: dict[str, Any] = {}
+    for src_key, norm_key in (
+        ("agy_model", "model"),
+        ("agy_effort", "effort"),
+        ("agy_agent", "agent"),
+        ("agy_mode", "mode"),
+        ("agy_timeout", "timeout"),
+        ("agy_sandbox", "sandbox"),
+        ("agy_disable_slash_commands", "disable_slash_commands"),
+    ):
+        if src_key in updates:
+            agy_updates[norm_key] = updates[src_key]
+    norm_agy = agy_client.normalize_options(agy_updates) if agy_updates else {}
+    triage_norm = (
+        agy_client.normalize_options({"effort": updates["agy_triage_effort"]})["effort"]
+        if "agy_triage_effort" in updates
+        else None
+    )
+
     conn = sprint_mod.connect_db(state_dir)
     try:
         if "daily_unfollow_cap" in updates:
@@ -110,9 +157,27 @@ def update_settings(state_dir: Path, updates: dict[str, Any]) -> dict[str, Any]:
             sprint_mod.set_meta(conn, "daily_unfollow_cap", str(cap))
         if "premium" in updates:
             sprint_mod.set_meta(conn, "premium", "1" if updates["premium"] else "0")
-        for key in ("agy_model", "agy_effort", "agy_triage_effort", "positioning_spine"):
-            if key in updates:
-                sprint_mod.set_meta(conn, key, str(updates[key] or "").strip())
+        if "positioning_spine" in updates:
+            sprint_mod.set_meta(conn, "positioning_spine", str(updates["positioning_spine"] or "").strip())
+        if triage_norm is not None:
+            sprint_mod.set_meta(conn, "agy_triage_effort", triage_norm)
+        for norm_key, meta_key in (
+            ("model", "agy_model"),
+            ("effort", "agy_effort"),
+            ("agent", "agy_agent"),
+            ("mode", "agy_mode"),
+            ("timeout", "agy_timeout"),
+        ):
+            if norm_key in norm_agy:
+                sprint_mod.set_meta(conn, meta_key, norm_agy[norm_key])
+        if "sandbox" in norm_agy:
+            sprint_mod.set_meta(conn, "agy_sandbox", "1" if norm_agy["sandbox"] else "0")
+        if "disable_slash_commands" in norm_agy:
+            sprint_mod.set_meta(
+                conn,
+                "agy_disable_slash_commands",
+                "1" if norm_agy["disable_slash_commands"] else "0",
+            )
         reseed = False
         start_fol = int(sprint_mod.get_meta(conn, "start_followers", "100") or 100)
         target_fol = int(sprint_mod.get_meta(conn, "target_followers", "10000") or 10000)
@@ -141,6 +206,167 @@ def update_settings(state_dir: Path, updates: dict[str, Any]) -> dict[str, Any]:
     else:
         sprint_mod.sync_sprint_markdown(state_dir)
     return get_settings(state_dir)
+
+
+def get_surface_overrides(state_dir: Path) -> dict[str, dict[str, Any]]:
+    ensure_ready(state_dir)
+    conn = sprint_mod.connect_db(state_dir)
+    try:
+        out: dict[str, dict[str, Any]] = {}
+        for surface in AGY_SURFACES:
+            raw = sprint_mod.get_meta(conn, f"{_SURFACE_META_PREFIX}{surface}", "") or ""
+            base = _empty_surface_override()
+            if surface == "coach_chat":
+                base["continue_session"] = sprint_mod.get_meta(conn, _COACH_CONTINUE_META_KEY, "1") == "1"
+            if raw:
+                try:
+                    parsed = json.loads(raw)
+                    if isinstance(parsed, dict):
+                        norm = agy_client.normalize_options(parsed)
+                        base.update(norm)
+                except (json.JSONDecodeError, ValueError):
+                    pass
+            out[surface] = base
+        return out
+    finally:
+        conn.close()
+
+
+def update_surface_override(
+    state_dir: Path,
+    surface: str,
+    overrides: dict[str, Any] | None = None,
+    *,
+    reset: bool = False,
+    save_as_default: bool = False,
+) -> dict[str, Any]:
+    surf = _validate_surface(surface)
+    ensure_ready(state_dir)
+    if reset:
+        conn = sprint_mod.connect_db(state_dir)
+        try:
+            sprint_mod.set_meta(conn, f"{_SURFACE_META_PREFIX}{surf}", json.dumps(_empty_surface_override()))
+        finally:
+            conn.close()
+        return {"defaults": get_settings(state_dir), "surface_overrides": get_surface_overrides(state_dir)}
+
+    norm = agy_client.normalize_options(overrides or {})
+    if save_as_default:
+        eff = resolve_effective_agy_options(state_dir, surf, norm)
+        default_updates = {
+            "agy_model": eff["model"],
+            "agy_agent": eff["agent"],
+            "agy_mode": eff["mode"],
+            "agy_timeout": eff["timeout"],
+            "agy_sandbox": eff["sandbox"],
+            "agy_disable_slash_commands": eff["disable_slash_commands"],
+        }
+        if surf == "cleaner":
+            default_updates["agy_triage_effort"] = eff["effort"]
+        else:
+            default_updates["agy_effort"] = eff["effort"]
+        update_settings(state_dir, default_updates)
+        conn = sprint_mod.connect_db(state_dir)
+        try:
+            sprint_mod.set_meta(conn, f"{_SURFACE_META_PREFIX}{surf}", json.dumps(_empty_surface_override()))
+            if surf == "coach_chat" and "continue_session" in norm:
+                sprint_mod.set_meta(conn, _COACH_CONTINUE_META_KEY, "1" if norm["continue_session"] else "0")
+        finally:
+            conn.close()
+        return {"defaults": get_settings(state_dir), "surface_overrides": get_surface_overrides(state_dir)}
+
+    current = get_surface_overrides(state_dir)[surf]
+    continue_session = current.pop("continue_session", True)
+    for k in ("model", "effort", "agent", "mode", "timeout", "sandbox", "disable_slash_commands"):
+        if k in norm:
+            current[k] = norm[k]
+    if "continue_session" in norm:
+        continue_session = bool(norm["continue_session"])
+    conn = sprint_mod.connect_db(state_dir)
+    try:
+        sprint_mod.set_meta(conn, f"{_SURFACE_META_PREFIX}{surf}", json.dumps(current))
+        if surf == "coach_chat":
+            sprint_mod.set_meta(conn, _COACH_CONTINUE_META_KEY, "1" if continue_session else "0")
+    finally:
+        conn.close()
+    return {"defaults": get_settings(state_dir), "surface_overrides": get_surface_overrides(state_dir)}
+
+
+def resolve_effective_agy_options(
+    state_dir: Path,
+    surface: str,
+    request_overrides: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    surf = _validate_surface(surface)
+    settings = get_settings(state_dir)
+    surf_ov = get_surface_overrides(state_dir)[surf]
+    req_norm = agy_client.normalize_options(request_overrides or {})
+
+    fallback_effort = (settings.get("agy_triage_effort") or "low") if surf == "cleaner" else (settings.get("agy_effort") or "")
+    eff: dict[str, Any] = {
+        "model": settings.get("agy_model") or "",
+        "effort": fallback_effort,
+        "agent": settings.get("agy_agent") or "",
+        "mode": settings.get("agy_mode") or "",
+        "timeout": settings.get("agy_timeout") or "",
+        "sandbox": bool(settings.get("agy_sandbox")),
+        "disable_slash_commands": bool(settings.get("agy_disable_slash_commands")),
+    }
+    if surf == "coach_chat":
+        eff["continue_session"] = bool(surf_ov.get("continue_session", True))
+
+    for k in ("model", "effort", "agent", "mode", "timeout"):
+        if surf_ov.get(k):
+            eff[k] = surf_ov[k]
+    if surf_ov.get("sandbox"):
+        eff["sandbox"] = True
+    if surf_ov.get("disable_slash_commands"):
+        eff["disable_slash_commands"] = True
+
+    for k in ("model", "effort", "agent", "mode", "timeout", "sandbox", "disable_slash_commands", "continue_session"):
+        if k in req_norm:
+            if k in ("model", "effort", "agent", "mode", "timeout") and req_norm[k] == "":
+                continue
+            eff[k] = req_norm[k]
+    return eff
+
+
+def get_coach_conversation_id(state_dir: Path) -> str:
+    ensure_ready(state_dir)
+    conn = sprint_mod.connect_db(state_dir)
+    try:
+        return sprint_mod.get_meta(conn, _COACH_CONV_META_KEY, "") or ""
+    finally:
+        conn.close()
+
+
+def set_coach_conversation_id(state_dir: Path, conv_id: str) -> None:
+    try:
+        norm = agy_client.normalize_options({"conversation_id": conv_id})["conversation_id"]
+    except ValueError:
+        # A malformed ID emitted by `agy` mid-stream must not abort the chat; start fresh next turn.
+        norm = ""
+    ensure_ready(state_dir)
+    conn = sprint_mod.connect_db(state_dir)
+    try:
+        sprint_mod.set_meta(conn, _COACH_CONV_META_KEY, norm)
+    finally:
+        conn.close()
+
+
+def reset_coach_chat(state_dir: Path, *, clear_history: bool = False) -> dict[str, Any]:
+    ensure_ready(state_dir)
+    conn = sprint_mod.connect_db(state_dir)
+    try:
+        sprint_mod.set_meta(conn, _COACH_CONV_META_KEY, "")
+        deleted = 0
+        if clear_history:
+            cur = conn.execute("DELETE FROM chat_messages")
+            deleted = cur.rowcount or 0
+            conn.commit()
+        return {"ok": True, "coach_conversation_id": "", "cleared_messages": deleted}
+    finally:
+        conn.close()
 
 
 def get_dashboard(state_dir: Path) -> dict[str, Any]:
@@ -309,6 +535,21 @@ def get_latest_audit(state_dir: Path) -> dict[str, Any] | None:
         conn.close()
 
 
+def _decode_chat_row(row: Any) -> dict[str, Any]:
+    d = dict(row)
+    raw_meta = d.get("meta_json")
+    meta = None
+    if raw_meta:
+        try:
+            parsed = json.loads(raw_meta)
+            if isinstance(parsed, dict):
+                meta = parsed
+        except json.JSONDecodeError:
+            meta = None
+    d["meta"] = meta
+    return d
+
+
 def get_chat_history(state_dir: Path, limit: int = 40) -> list[dict[str, Any]]:
     ensure_ready(state_dir)
     conn = sprint_mod.connect_db(state_dir)
@@ -317,23 +558,29 @@ def get_chat_history(state_dir: Path, limit: int = 40) -> list[dict[str, Any]]:
             "SELECT * FROM chat_messages ORDER BY id DESC LIMIT ?",
             (limit,),
         ).fetchall()
-        return [dict(r) for r in reversed(rows)]
+        return [_decode_chat_row(r) for r in reversed(rows)]
     finally:
         conn.close()
 
 
-def append_chat_message(state_dir: Path, role: str, content: str) -> dict[str, Any]:
+def append_chat_message(
+    state_dir: Path,
+    role: str,
+    content: str,
+    meta: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     ensure_ready(state_dir)
     conn = sprint_mod.connect_db(state_dir)
     now = sprint_mod.utc_now_iso()
+    meta_json = json.dumps(meta) if meta else None
     try:
         cur = conn.execute(
-            "INSERT INTO chat_messages(role, content, created_at) VALUES (?, ?, ?)",
-            (role, content, now),
+            "INSERT INTO chat_messages(role, content, meta_json, created_at) VALUES (?, ?, ?, ?)",
+            (role, content, meta_json, now),
         )
         conn.commit()
         row = conn.execute("SELECT * FROM chat_messages WHERE id = ?", (cur.lastrowid,)).fetchone()
-        return dict(row)
+        return _decode_chat_row(row)
     finally:
         conn.close()
 

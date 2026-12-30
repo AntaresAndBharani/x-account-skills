@@ -172,6 +172,7 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             role TEXT NOT NULL,
             content TEXT NOT NULL,
+            meta_json TEXT,
             created_at TEXT NOT NULL
         );
 
@@ -179,6 +180,9 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
         CREATE INDEX IF NOT EXISTS idx_snapshots_date ON follower_snapshots(date);
         """
     )
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(chat_messages)").fetchall()}
+    if "meta_json" not in cols:
+        conn.execute("ALTER TABLE chat_messages ADD COLUMN meta_json TEXT")
     conn.commit()
 
 

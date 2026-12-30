@@ -250,8 +250,26 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                 self._json(state.sprint_mod.list_roadmap_data(self.server.state_dir))
                 return
 
+            if path == "/api/agy/options":
+                refresh = qs.get("refresh", ["0"])[0] in ("1", "true", "yes")
+                self._json(
+                    {
+                        "health": agy_client.check_health(),
+                        "capabilities": agy_client.discover_capabilities(force_refresh=refresh),
+                        "defaults": state.get_settings(self.server.state_dir),
+                        "surface_overrides": state.get_surface_overrides(self.server.state_dir),
+                        "coach_conversation_id": state.get_coach_conversation_id(self.server.state_dir),
+                    }
+                )
+                return
+
             if path == "/api/coach/chat":
-                self._json({"messages": state.get_chat_history(self.server.state_dir)})
+                self._json(
+                    {
+                        "messages": state.get_chat_history(self.server.state_dir),
+                        "coach_conversation_id": state.get_coach_conversation_id(self.server.state_dir),
+                    }
+                )
                 return
 
             if path == "/api/drafts":
@@ -392,51 +410,74 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/sprints/generate":
-                settings = state.get_settings(self.server.state_dir)
                 active = state.sprint_mod.get_active_sprint(self.server.state_dir)
                 audit = state.get_latest_audit(self.server.state_dir)
+                eff = state.resolve_effective_agy_options(
+                    self.server.state_dir, "sprint_actions", body.get("agy_options")
+                )
                 prompt = agy_client.build_sprint_plan_prompt(
                     voice_md=state.read_state_file(self.server.state_dir, "voice.md"),
                     sprint_md=state.read_state_file(self.server.state_dir, "sprint.md"),
                     cleaner_md=state.read_state_file(self.server.state_dir, "cleaner.md"),
                     audit_summary=json.dumps(audit["report"]) if audit else "No audit uploaded yet.",
                 )
+                agy_meta: dict[str, Any] = {}
                 result = agy_client.run_structured(
                     prompt,
                     agy_client.SPRINT_TEXT_SCHEMA,
                     cwd=REPO_ROOT,
-                    model=settings.get("agy_model") or None,
-                    effort=settings.get("agy_effort") or None,
+                    model=eff["model"] or None,
+                    effort=eff["effort"] or None,
+                    agent=eff["agent"] or None,
+                    mode=eff["mode"] or None,
+                    print_timeout=eff["timeout"] or None,
+                    sandbox=eff["sandbox"],
+                    disable_slash_commands=eff["disable_slash_commands"],
+                    meta_out=agy_meta,
                 )
                 md = result.get("markdown") if isinstance(result, dict) else str(result)
                 updated = state.sprint_mod.update_sprint_text(
                     self.server.state_dir, active["number"], plan_md=md
                 )
-                self._json({"sprint": updated, "generated": result})
+                self._json({"sprint": updated, "generated": result, "agy_meta": agy_meta})
                 return
 
             if path == "/api/sprints/retro":
-                settings = state.get_settings(self.server.state_dir)
                 active = state.sprint_mod.get_active_sprint(self.server.state_dir)
                 audit = state.get_latest_audit(self.server.state_dir)
+                eff = state.resolve_effective_agy_options(
+                    self.server.state_dir, "sprint_actions", body.get("agy_options")
+                )
                 prompt = agy_client.build_retro_prompt(
                     voice_md=state.read_state_file(self.server.state_dir, "voice.md"),
                     sprint_md=state.read_state_file(self.server.state_dir, "sprint.md"),
                     cleaner_md=state.read_state_file(self.server.state_dir, "cleaner.md"),
                     audit_summary=json.dumps(audit["report"]) if audit else "No audit uploaded yet.",
                 )
+                agy_meta = {}
                 result = agy_client.run_structured(
                     prompt,
                     agy_client.SPRINT_TEXT_SCHEMA,
                     cwd=REPO_ROOT,
-                    model=settings.get("agy_model") or None,
-                    effort=settings.get("agy_effort") or None,
+                    model=eff["model"] or None,
+                    effort=eff["effort"] or None,
+                    agent=eff["agent"] or None,
+                    mode=eff["mode"] or None,
+                    print_timeout=eff["timeout"] or None,
+                    sandbox=eff["sandbox"],
+                    disable_slash_commands=eff["disable_slash_commands"],
+                    meta_out=agy_meta,
                 )
                 md = result.get("markdown") if isinstance(result, dict) else str(result)
                 updated = state.sprint_mod.update_sprint_text(
                     self.server.state_dir, active["number"], retro_md=md
                 )
-                self._json({"sprint": updated, "generated": result})
+                self._json({"sprint": updated, "generated": result, "agy_meta": agy_meta})
+                return
+
+            if path == "/api/coach/chat/reset":
+                clear_history = bool(body.get("clear_history", False))
+                self._json(state.reset_coach_chat(self.server.state_dir, clear_history=clear_history))
                 return
 
             if path == "/api/coach/chat":
@@ -445,8 +486,12 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                     self._error("Message is required", 400)
                     return
                 history = state.get_chat_history(self.server.state_dir)
+                eff = state.resolve_effective_agy_options(
+                    self.server.state_dir, "coach_chat", body.get("agy_options")
+                )
+                continue_session = bool(eff.get("continue_session", True))
+                conv_id = state.get_coach_conversation_id(self.server.state_dir) if continue_session else ""
                 state.append_chat_message(self.server.state_dir, "user", message)
-                settings = state.get_settings(self.server.state_dir)
                 prompt = agy_client.build_coach_prompt(
                     message,
                     voice_md=state.read_state_file(self.server.state_dir, "voice.md"),
@@ -460,9 +505,20 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                 for ev in agy_client.stream_prompt(
                     prompt,
                     cwd=REPO_ROOT,
-                    model=settings.get("agy_model") or None,
-                    effort=settings.get("agy_effort") or None,
+                    model=eff["model"] or None,
+                    effort=eff["effort"] or None,
+                    agent=eff["agent"] or None,
+                    mode=eff["mode"] or None,
+                    print_timeout=eff["timeout"] or None,
+                    sandbox=eff["sandbox"],
+                    disable_slash_commands=eff["disable_slash_commands"],
+                    conversation_id=conv_id or None,
                 ):
+                    if ev["type"] == "init":
+                        new_conv = ev.get("conversation_id") or ""
+                        if new_conv and continue_session:
+                            state.set_coach_conversation_id(self.server.state_dir, new_conv)
+                        continue
                     if ev["type"] == "delta":
                         chunks.append(ev["text"])
                         if not self._sse_send("delta", {"text": ev["text"]}):
@@ -472,9 +528,24 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                         return
                     elif ev["type"] == "done":
                         full = "".join(chunks) or ev.get("text", "")
+                        meta = ev.get("meta") if isinstance(ev.get("meta"), dict) else {}
+                        if not meta:
+                            meta = {
+                                k: v
+                                for k, v in (
+                                    ("model", eff["model"]),
+                                    ("effort", eff["effort"]),
+                                    ("agent", eff["agent"]),
+                                    ("mode", eff["mode"]),
+                                )
+                                if v
+                            }
+                        done_conv = meta.get("conversation_id") or ev.get("conversation_id") or ""
+                        if done_conv and continue_session:
+                            state.set_coach_conversation_id(self.server.state_dir, done_conv)
                         if full:
-                            state.append_chat_message(self.server.state_dir, "assistant", full)
-                        self._sse_send("done", {"text": full})
+                            state.append_chat_message(self.server.state_dir, "assistant", full, meta=meta)
+                        self._sse_send("done", {"text": full, "meta": meta})
                         return
                 return
 
@@ -491,7 +562,9 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                 if not brief:
                     self._error("Brief is required", 400)
                     return
-                settings = state.get_settings(self.server.state_dir)
+                eff = state.resolve_effective_agy_options(
+                    self.server.state_dir, "studio", body.get("agy_options")
+                )
                 prompt = agy_client.build_draft_prompt(
                     mode,
                     brief,
@@ -504,9 +577,16 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                 for ev in agy_client.stream_prompt(
                     prompt,
                     cwd=REPO_ROOT,
-                    model=settings.get("agy_model") or None,
-                    effort=settings.get("agy_effort") or None,
+                    model=eff["model"] or None,
+                    effort=eff["effort"] or None,
+                    agent=eff["agent"] or None,
+                    mode=eff["mode"] or None,
+                    print_timeout=eff["timeout"] or None,
+                    sandbox=eff["sandbox"],
+                    disable_slash_commands=eff["disable_slash_commands"],
                 ):
+                    if ev["type"] == "init":
+                        continue
                     if ev["type"] == "delta":
                         chunks.append(ev["text"])
                         if not self._sse_send("delta", {"text": ev["text"]}):
@@ -516,7 +596,8 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                         return
                     elif ev["type"] == "done":
                         full = "".join(chunks) or ev.get("text", "")
-                        self._sse_send("done", {"text": full})
+                        meta = ev.get("meta") if isinstance(ev.get("meta"), dict) else {}
+                        self._sse_send("done", {"text": full, "meta": meta})
                         return
                 return
 
@@ -586,21 +667,37 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                 if not candidates:
                     self._json({"mode": "ai", "applied": 0, "message": "No unclassified accounts with bios/handles found."})
                     return
-                settings = state.get_settings(self.server.state_dir)
+                eff = state.resolve_effective_agy_options(
+                    self.server.state_dir, "cleaner", body.get("agy_options")
+                )
                 prompt = agy_client.build_cleaner_classify_prompt(
                     candidates,
                     voice_md=state.read_state_file(self.server.state_dir, "voice.md"),
                 )
+                agy_meta: dict[str, Any] = {}
                 payload = agy_client.run_structured(
                     prompt,
                     agy_client.CLEANER_CLASSIFICATION_SCHEMA,
                     cwd=REPO_ROOT,
-                    model=settings.get("agy_model") or None,
-                    effort=settings.get("agy_triage_effort") or "low",
+                    model=eff["model"] or None,
+                    effort=eff["effort"] or "low",
+                    agent=eff["agent"] or None,
+                    mode=eff["mode"] or None,
+                    print_timeout=eff["timeout"] or None,
+                    sandbox=eff["sandbox"],
+                    disable_slash_commands=eff["disable_slash_commands"],
+                    meta_out=agy_meta,
                 )
                 items = payload.get("classifications", []) if isinstance(payload, dict) else []
                 applied = state.cleaner_mod.apply_classifications(self.server.state_dir, items)
-                self._json({"mode": "ai", **applied, "summary": state.cleaner_mod.get_summary(self.server.state_dir)})
+                self._json(
+                    {
+                        "mode": "ai",
+                        **applied,
+                        "summary": state.cleaner_mod.get_summary(self.server.state_dir),
+                        "agy_meta": agy_meta,
+                    }
+                )
                 return
 
             if path == "/api/cleaner/action":
@@ -674,6 +771,22 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
                 self._json(state.update_settings(self.server.state_dir, body))
                 return
 
+            if path == "/api/agy/surface-options":
+                surface = str(body.get("surface") or "")
+                options = body.get("options") if isinstance(body.get("options"), dict) else {}
+                reset = bool(body.get("reset", False))
+                save_as_default = bool(body.get("save_as_default", False))
+                self._json(
+                    state.update_surface_override(
+                        self.server.state_dir,
+                        surface,
+                        options,
+                        reset=reset,
+                        save_as_default=save_as_default,
+                    )
+                )
+                return
+
             self._error("Not found", 404)
         except ValueError as exc:
             self._error(str(exc), 400)
@@ -685,6 +798,10 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
         if not self._check_api_guards(path, mutating=True):
+            return
+
+        if path == "/api/coach/chat":
+            self._json(state.reset_coach_chat(self.server.state_dir, clear_history=True))
             return
 
         m_draft = re.match(r"^/api/drafts/(\d+)$", path)

@@ -7,7 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A malformed `conversation_id` emitted by `agy` mid-stream no longer aborts Coach Chat (`state.set_coach_conversation_id` now clears it instead of raising); `sync_claude_plugins.py` ignores runtime `__pycache__`/`*.pyc` files when verifying vendored plugins.
+
 ### Added
+- **Inline `agy` CLI Options Across Every Companion PWA Surface (`app/`)**:
+  - Extended [`app/agy_client.py`](app/agy_client.py) with strict option validation (`normalize_options` preventing flag injection), `agy models` / `agy agents` discovery with 60s TTL caching and graceful offline fallback, full startup flags (`--model`, `--effort`, `--agent`, `--mode`, `--print-timeout`, `--sandbox`, `--disable-slash-commands`, `--conversation`), real `stream-json` (`init` / `step_update` / `result`) parsing alongside legacy formats, and response metadata capture (`duration_seconds`, `usage`, `conversation_id`).
+  - Added idempotent `chat_messages.meta_json` migration in [`skills/x-coach/scripts/sprint.py`](skills/x-coach/scripts/sprint.py), sticky per-surface overrides (`coach_chat`, `studio`, `sprint_actions`, `cleaner`) and Coach Chat session state in [`app/state.py`](app/state.py), and `GET /api/agy/options`, `PUT /api/agy/surface-options`, `POST /api/coach/chat/reset`, and `DELETE /api/coach/chat` in [`app/server.py`](app/server.py).
+  - Added reusable inline `agy` options bars with collapsible **More options** drawer (`Agent`, `Mode`, `Timeout`, `OS Sandbox`, `Disable slash commands`, `Reset to default`, `Save as default`), Coach Chat **Continue / New chat** controls, response metadata chips, last-run pills, and upgraded **Settings** dropdowns across [`app/static/`](app/static/) (bumped `sw.js` cache to `x-coach-shell-v2`).
+  - Expanded [`tests/test_app_server.py`](tests/test_app_server.py) and updated [`docs/architecture.md`](docs/architecture.md) and [`README.md`](README.md).
 - **Claude Code GitHub App Workflows & Plugin Standard (`v1.4.0`)**:
   - Vendored 8 official plugins from `anthropics/claude-plugins-official` (`code-review`, `pr-review-toolkit`, `security-guidance`, `code-simplifier`, `claude-md-management`, `feature-dev`, `commit-commands`, `frontend-design`) into `.claude/plugins/` pinned by `manifest.json` and validated by `sync_claude_plugins.py --check` in CI.
   - Added root [`CLAUDE.md`](CLAUDE.md), [`.claude/claude-security-guidance.md`](.claude/claude-security-guidance.md), and canonical [`docs/architecture.md`](docs/architecture.md) (linked from `README.md`).
