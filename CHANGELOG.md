@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Claude Code GitHub App Workflows & Plugin Standard (`v1.4.0`)**:
+  - Vendored 8 official plugins from `anthropics/claude-plugins-official` (`code-review`, `pr-review-toolkit`, `security-guidance`, `code-simplifier`, `claude-md-management`, `feature-dev`, `commit-commands`, `frontend-design`) into `.claude/plugins/` pinned by `manifest.json` and validated by `sync_claude_plugins.py --check` in CI.
+  - Added root [`CLAUDE.md`](CLAUDE.md), [`.claude/claude-security-guidance.md`](.claude/claude-security-guidance.md), and canonical [`docs/architecture.md`](docs/architecture.md) (linked from `README.md`).
+  - Upgraded [`.github/workflows/claude.yml`](.github/workflows/claude.yml) and [`.github/workflows/pr-review.yml`](.github/workflows/pr-review.yml) + [`.github/workflows/prompts/pr-review.md`](.github/workflows/prompts/pr-review.md) with vendored plugin wiring, headless `security-guidance` env guards, `.claude/plugins/**/hooks/**` human-review gate (`needs-human-review`), and merge-abort idempotency guard.
+  - Added scheduled [`.github/workflows/security-review.yml`](.github/workflows/security-review.yml) (Mon/Wed/Fri 06:40 UTC) with OAuth auto-remediation and weekly [`.github/workflows/update-claude-plugins.yml`](.github/workflows/update-claude-plugins.yml) (Sundays 05:40 UTC).
+  - Expanded [`tests/test_claude_workflows.py`](tests/test_claude_workflows.py) and made `sync_claude_plugins.py` Python 3.10-compatible (`timezone.utc`).
 - **E2E 0→10K Growth Sprint Coach (`/x-coach`), Follow Accounts Cleaner (`/x-clean`), and Local PWA (`app/`)**:
   - New standalone skill [`skills/x-clean/`](skills/x-clean/) with `scripts/cleaner.py` (hybrid `following.js` + pasted Following page ingestion, offline heuristic scorer, 4-bucket triage with protected whitelist, safe daily batch cap default 30/day, idempotent `VIP_ENGAGE` promotion to `plan.md`, and `cleaner.md` sync) and `references/rubric.json`.
   - New standalone skill [`skills/x-coach/`](skills/x-coach/) with `scripts/sprint.py` (4-phase, 26-sprint 2027 compounding S-curve roadmap, phase-gate checklists, daily 30–45m tasks, streak/pace tracking, `sprint.md` sync) and built-in `quant-ai-cs-math` starter preset.

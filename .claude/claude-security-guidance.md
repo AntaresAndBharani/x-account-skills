@@ -1,0 +1,22 @@
+# Project Security Guidance (`x-account-skills`)
+
+- **`app/server.py` (Local PWA HTTP/SSE server):**
+  - Keep constant-time `hmac.compare_digest` for PIN/token checks and `HttpOnly; SameSite=Strict` session cookies on non-loopback binds (`lan`/`tailscale`).
+  - Keep strict `Origin` vs `Host` CSRF checks on all mutating (`POST`/`PUT`/`DELETE`) API routes.
+  - Keep security headers (`Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`).
+  - Enforce `ALLOWED_STATE_FILES` whitelist and `Path.resolve()` prefix containment for `/api/state/file` and static asset serving.
+- **`app/agy_client.py` (Subprocess boundary):**
+  - Invoke `agy` exclusively with argument lists (`shell=False`) — never interpolate user input into shell commands.
+  - Validate option values (allow-listed `effort`/`mode`, Go-duration regex for `timeout`, reject leading `-` on free-text `model`/`agent`/`conversation_id` to prevent option injection).
+- **`app/static/app.js` (Frontend XSS safety):**
+  - Construct DOM nodes via `textContent` / `document.createElement` (never `innerHTML` with untrusted content).
+  - Validate external URLs before linking (allow `https://x.com/...` only; reject `javascript:` and `data:` URIs).
+- **`skills/*/scripts/*.py` (CLI tools & SQLite):**
+  - Use parameterized SQLite queries exclusively; zero string-formatted SQL.
+  - Keep `pull.py` strictly on X's documented public oEmbed endpoint with rate limiting; never handle X cookies, credentials, or automated mutations.
+- **GitHub Actions (`.github/workflows/`):**
+  - Never interpolate untrusted `${{ github.event.* }}` or `${{ inputs.* }}` directly inside `run:` shell blocks; pass through `env:`.
+  - Keep least-privilege `permissions:` and `@v7` actions (`actions/checkout@v7`, `actions/setup-python@v7`) for SHA-256 Git compliance.
+- **Vendored plugins (`.claude/plugins/`):**
+  - Checksum-verified by `python3 .github/workflows/scripts/sync_claude_plugins.py --check`. Never edit `.claude/plugins/` in automated fixes; report upstream issues as `manual_action_required`.
+- **Secrets:** Reference by name only (`CLAUDE_CODE_OAUTH_TOKEN`, `ORCHESTRATION_PAT`); never commit values.

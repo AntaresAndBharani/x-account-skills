@@ -13,6 +13,8 @@ fingerprints before anything goes out.
 
 **Nothing is posted until you post it.** These skills write. You publish.
 
+See [`docs/architecture.md`](docs/architecture.md) for the runtime, local PWA, and CI/automation architecture map.
+
 ## Install in Antigravity
 
 ### Option 1: Install as an Antigravity Plugin (Recommended)

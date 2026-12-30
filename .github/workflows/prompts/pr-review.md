@@ -11,26 +11,33 @@ You are acting as the automated **PR Review & Auto-Fix Engineer (Claude Sonnet, 
      - Ensure `plugin.json` adheres to the Antigravity v1 manifest schema (`additionalProperties=false`, SemVer `version`, kebab-case `name` without forbidden prefixes).
      - Ensure `rules/*.md` files stay under 24 KB with valid YAML frontmatter (`trigger: model_decision` + `description`).
      - Ensure every `skills/x-*/SKILL.md` keeps matching `name`, explicit negative triggers (`Don't use for...`), body `< 24 KB` and `<= 500` lines, valid relative links to `scripts/` / `references/` / `assets/`, and **zero** leftover Claude-specific paths (`~/.claude`, `.claude-plugin`, `.claude/skills`) inside `plugin.json`, `rules/`, or `skills/` (enforced by `tests/validate_plugin.py`).
-   - Check **Zero-Dependency Python 3 Tools & X Safety Guardrails** (`skills/*/scripts/*.py`, `skills/*/references/*.json`):
-     - Ensure all helper scripts run exclusively on Python 3.10+ standard library (zero third-party pip imports), retain the `#!/usr/bin/env python3` shebang, and maintain executable `0755` permissions.
+   - Check **Zero-Dependency Python 3.10+ Tools & Companion PWA (`skills/*/scripts/*.py`, `app/`)**:
+     - Ensure all helper scripts, `app/`, workflow scripts, and tests run exclusively on Python 3.10+ standard library (zero third-party pip imports; avoid Python 3.11+-only `datetime.UTC`).
+     - Keep `app/server.py` security invariants: constant-time `hmac.compare_digest`, CSRF `Origin` check, CSP/security headers, `ALLOWED_STATE_FILES` whitelist, `Path.resolve()` containment.
+     - Keep `app/agy_client.py` subprocess safety (`shell=False`, argument-list invocation, reject flag-like untrusted inputs) and `app/static/app.js` DOM safety (no `innerHTML` with untrusted content).
+     - Preserve X account safety invariants: human-posts-only (zero automated posting, replying, liking, reposting, following, or DMs), read-only research (zero scraping, login, or cookie handling), never fabricate metrics (`{{your number}}` placeholder).
      - Note: `rules/x-account-guardrails.md`'s rule ("Treat helper scripts as black boxes") applies to runtime `/x-*` skill invocation, **not** to PR code review—you MUST inspect modified script source files directly.
-     - Verify JSON reference datasets remain valid (`hooks.json` regex compilation, `slop.json` non-empty dictionaries/regexes, `rubric.json` 12 items totaling 100 points).
-     - Ensure X account safety invariants are strictly preserved: human-posts-only (zero automated posting, replying, liking, reposting, following, or DMs), read-only research via documented oEmbed / public weights (zero scraping, login, or cookie handling), and never fabricating metrics (`{{your number}}` placeholder).
-   - Check **SHA-256 Workflow & Repository Hygiene** (`.github/workflows/`, `tests/`, `CHANGELOG.md`):
-     - Because `x-account-skills` uses Git's `sha256` object format, all GitHub Actions workflows MUST use `actions/checkout@v7` (and `actions/setup-python@v7` where applicable).
-     - Ensure test modules in `tests/` use Python standard library `unittest.TestCase` (so `python3 -m unittest discover -s tests -v` discovers and executes them with zero pip dependencies).
+   - Check **Vendored Claude Plugins, SHA-256 Workflows & Docs Hygiene** (`.claude/plugins/`, `.github/workflows/`, `docs/architecture.md`, `CLAUDE.md`, `CHANGELOG.md`):
+     - Do **not** modify files under `.claude/plugins/` (vendored and checksum-verified by `python3 .github/workflows/scripts/sync_claude_plugins.py --check`).
+     - Verify `docs/architecture.md` stays fresh whenever runtime systems, API endpoints, SQLite schema, external APIs, or CI/automation workflows change.
+     - Because `x-account-skills` uses Git's `sha256` object format, all GitHub Actions workflows MUST use `actions/checkout@v7` and `actions/setup-python@v7`.
+     - Ensure test modules in `tests/` use Python standard library `unittest.TestCase`.
      - Ensure personal `.x-account/` state files or temporary PR review artifacts are never committed, and verify `CHANGELOG.md` (`## [Unreleased]`) is updated when appropriate.
 2. **Run Synchronous Verification:**
-   - Because `tests/validate_plugin.py` and the `unittest` suite are zero-dependency and complete in under a second, run both synchronously in the foreground whenever plugin files, rules, skills, scripts, tests, or workflows change:
+   - Run all three verification commands synchronously in the foreground:
      - `python3 tests/validate_plugin.py`
+     - `python3 .github/workflows/scripts/sync_claude_plugins.py --check`
      - `python3 -m unittest discover -s tests -v`
 3. **Auto-Fix Any Issues Found (In-Place):**
    - If you discover any bugs, missing edge-case guards, Python syntax/type errors, permission/shebang mismatches, test defects, workflow issues, or documentation/changelog gaps that can be resolved in code:
-     1. **Edit the repository files directly** to fix every issue.
+     1. **Edit the repository files directly** to fix every issue (never edit `.claude/plugins/`).
      2. Leave your file edits in the working tree (do **not** run `git commit` or `git push` yourself; the workflow step immediately after you will stage, commit, and push your changes automatically and wait for `Validate & Test` to pass on the new commit SHA).
-     3. Re-run `python3 tests/validate_plugin.py` and `python3 -m unittest discover -s tests -v` to confirm 100% passing checks after edits.
+     3. Re-run all three verification commands to confirm 100% passing checks after edits.
      4. Once fixed, set `"verdict": "APPROVED"` and `"fixes_applied": true` in `pr_review_output.json`.
    - Only set `"verdict": "CHANGES_REQUESTED"` if there is a blocking product ambiguity or an architectural issue that cannot be safely fixed without human decision.
+
+## Vendored Plugin Guidance
+- The vendored plugins under `.claude/plugins/` (`code-review`, `pr-review-toolkit`, `security-guidance`, `code-simplifier`, `claude-md-management`) augment your review. Project rules live in `CLAUDE.md` and `.claude/claude-security-guidance.md`.
 
 ## Advisor Mode Guidance (Opus Advisor)
 - Your session has server-side **Opus Advisor Mode** enabled (`advisorModel: "opus"`, `--advisor opus`).
