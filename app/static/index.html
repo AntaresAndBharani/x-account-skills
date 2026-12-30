@@ -89,7 +89,10 @@
           <div class="card">
             <div class="card-head">
               <h2>Daily Execution (30&ndash;45m)</h2>
-              <span id="today-progress" class="muted">0/0 done</span>
+              <div class="checklist-head-actions">
+                <span id="today-progress" class="muted">0/0 done</span>
+                <button id="btn-today-toggle-all" type="button" class="btn ghost small hidden">Expand all</button>
+              </div>
             </div>
             <ul id="today-tasks" class="checklist"></ul>
           </div>
@@ -133,7 +136,13 @@
               <span id="sprint-dates" class="muted"></span>
             </div>
             <p id="sprint-phase-summary" class="muted"></p>
-            <h3>Phase Gates</h3>
+            <div class="card-head sub-head">
+              <h3>Phase Gates</h3>
+              <div class="checklist-head-actions">
+                <span id="gates-progress" class="muted small-text">0/0 done</span>
+                <button id="btn-gates-toggle-all" type="button" class="btn ghost small hidden">Expand all</button>
+              </div>
+            </div>
             <ul id="phase-gates" class="checklist"></ul>
             <div id="sprint-docs" class="sprint-docs">
               <h3>Sprint Plan</h3>

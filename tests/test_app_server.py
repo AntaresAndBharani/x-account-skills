@@ -524,6 +524,77 @@ class TestAppServer(unittest.TestCase):
                 srv.shutdown()
                 srv.server_close()
 
+    def test_task_guides_api_and_ui_markers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            srv, _thread, base = self._start_server(state_dir, require_auth=False)
+            try:
+                # HTML, JS, CSS, and SW markers
+                st, _, html = _http_req(base, "/")
+                self.assertEqual(st, 200)
+                for marker in ("btn-today-toggle-all", "btn-gates-toggle-all", "gates-progress"):
+                    self.assertIn(marker, html)
+
+                st, _, js = _http_req(base, "/app.js")
+                self.assertEqual(st, 200)
+                for marker in ("renderChecklist", "runTaskAction", "aria-expanded", "checklistExpanded"):
+                    self.assertIn(marker, js)
+                self.assertNotIn("innerHTML", js)
+
+                st, _, css = _http_req(base, "/styles.css")
+                self.assertEqual(st, 200)
+                for marker in (".task-row", ".task-guide", ".task-ready-box", ".checklist-head-actions"):
+                    self.assertIn(marker, css)
+
+                # GET /api/dashboard includes guide metadata on today_tasks and phase_gates
+                st, _, raw = _http_req(base, "/api/dashboard")
+                self.assertEqual(st, 200)
+                dash = json.loads(raw)
+                self.assertTrue(dash["today_tasks"])
+                self.assertTrue(dash["phase_gates"])
+                for item in dash["today_tasks"] + dash["phase_gates"]:
+                    guide = item.get("guide")
+                    self.assertIsInstance(guide, dict)
+                    self.assertTrue(guide.get("goal"))
+                    self.assertTrue(guide.get("steps"))
+                    self.assertTrue(guide.get("ready_when"))
+
+                # POST /api/today/toggle keeps guide metadata
+                tkey = dash["today_tasks"][0]["task_key"]
+                st, _, raw = _http_req(
+                    base,
+                    "/api/today/toggle",
+                    method="POST",
+                    body={"task_key": tkey, "done": True},
+                )
+                self.assertEqual(st, 200)
+                tog = json.loads(raw)
+                self.assertTrue(all(isinstance(t.get("guide"), dict) for t in tog["tasks"]))
+
+                # GET /api/sprints includes guide metadata on all 15 gates
+                st, _, raw = _http_req(base, "/api/sprints")
+                self.assertEqual(st, 200)
+                road = json.loads(raw)
+                self.assertEqual(len(road["gates"]), 15)
+                self.assertTrue(all(isinstance(g.get("guide"), dict) for g in road["gates"]))
+
+                # POST /api/sprints/gate returns hydrated guide metadata
+                gkey = dash["phase_gates"][0]["gate_key"]
+                st, _, raw = _http_req(
+                    base,
+                    "/api/sprints/gate",
+                    method="POST",
+                    body={"gate_key": gkey, "done": True},
+                )
+                self.assertEqual(st, 200)
+                gtog = json.loads(raw)
+                self.assertTrue(gtog["gate"]["done"])
+                self.assertIsInstance(gtog["gate"].get("guide"), dict)
+                self.assertTrue(gtog["gate"]["guide"].get("ready_when"))
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
