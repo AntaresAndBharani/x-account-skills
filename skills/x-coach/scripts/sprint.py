@@ -14,6 +14,7 @@ Zero external dependencies: pure Python 3 standard library.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import sqlite3
@@ -267,6 +268,48 @@ def _phase_for_sprint(sprint_num: int, roadmap: dict[str, Any]) -> dict[str, Any
     return roadmap["phases"][-1]
 
 
+def _build_guide_index(
+    roadmap: dict[str, Any],
+) -> tuple[dict[tuple[int, str], dict[str, Any]], dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    phase_tasks: dict[tuple[int, str], dict[str, Any]] = {}
+    fallback_tasks: dict[str, dict[str, Any]] = {}
+    gates: dict[str, dict[str, Any]] = {}
+
+    for overlay in roadmap.get("weekly_overlay_tasks", {}).values():
+        key = overlay.get("key")
+        guide = overlay.get("guide")
+        if key and isinstance(guide, dict):
+            fallback_tasks[key] = guide
+
+    for ph in roadmap.get("phases", []):
+        ph_num = int(ph["phase"])
+        for task in ph.get("daily_tasks", []):
+            key = task.get("key")
+            guide = task.get("guide")
+            if key and isinstance(guide, dict):
+                phase_tasks[(ph_num, key)] = guide
+                fallback_tasks.setdefault(key, guide)
+        for gate in ph.get("gates", []):
+            key = gate.get("key")
+            guide = gate.get("guide")
+            if key and isinstance(guide, dict):
+                gates[key] = guide
+
+    return phase_tasks, fallback_tasks, gates
+
+
+def _lookup_task_guide(phase_num: int, task_key: str, roadmap: dict[str, Any]) -> dict[str, Any] | None:
+    phase_tasks, fallback_tasks, _ = _build_guide_index(roadmap)
+    guide = phase_tasks.get((int(phase_num), task_key)) or fallback_tasks.get(task_key)
+    return copy.deepcopy(guide) if guide is not None else None
+
+
+def _lookup_gate_guide(gate_key: str, roadmap: dict[str, Any]) -> dict[str, Any] | None:
+    _, _, gates = _build_guide_index(roadmap)
+    guide = gates.get(gate_key)
+    return copy.deepcopy(guide) if guide is not None else None
+
+
 def apply_preset(state_dir: Path, preset_id: str, *, force: bool = False) -> dict[str, Any]:
     preset = load_preset(preset_id)
     state_dir.mkdir(parents=True, exist_ok=True)
@@ -479,6 +522,11 @@ def get_today_tasks(state_dir: Path, date_str: str | None = None) -> list[dict[s
                 "category": r["category"],
                 "done": bool(r["done"]),
                 "completed_at": r["completed_at"],
+                "guide": _lookup_task_guide(
+                    int(_phase_for_sprint(int(r["sprint_number"]), roadmap)["phase"]),
+                    r["task_key"],
+                    roadmap,
+                ),
             }
             for r in existing
         ]
@@ -645,6 +693,7 @@ def list_roadmap_data(state_dir: Path) -> dict[str, Any]:
 
     for g in gates:
         g["done"] = bool(g["done"])
+        g["guide"] = _lookup_gate_guide(g["gate_key"], roadmap)
 
     return {
         "active_sprint": active_num,
@@ -658,6 +707,7 @@ def list_roadmap_data(state_dir: Path) -> dict[str, Any]:
 
 def toggle_gate(state_dir: Path, gate_key: str, *, done: bool | None = None) -> dict[str, Any]:
     ensure_initialized(state_dir)
+    roadmap = load_roadmap()
     conn = connect_db(state_dir)
     now = utc_now_iso()
     try:
@@ -677,6 +727,7 @@ def toggle_gate(state_dir: Path, gate_key: str, *, done: bool | None = None) -> 
     sync_sprint_markdown(state_dir)
     out = dict(updated)
     out["done"] = bool(out["done"])
+    out["guide"] = _lookup_gate_guide(out["gate_key"], roadmap)
     return out
 
 
@@ -754,7 +805,11 @@ def get_status(state_dir: Path) -> dict[str, Any]:
     conn = connect_db(state_dir)
     try:
         gates = [
-            {**dict(r), "done": bool(r["done"])}
+            {
+                **dict(r),
+                "done": bool(r["done"]),
+                "guide": _lookup_gate_guide(r["gate_key"], roadmap),
+            }
             for r in conn.execute("SELECT * FROM phase_gates WHERE phase = ? ORDER BY id ASC", (active["phase"],)).fetchall()
         ]
         preset_id = get_meta(conn, "preset_id", "")

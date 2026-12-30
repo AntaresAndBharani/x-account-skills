@@ -22,6 +22,9 @@
     coach_conversation_id: "",
   };
   const agyDrawerOpen = { coach_chat: false, studio: false, sprint_actions: false, cleaner: false };
+  const checklistExpanded = { today: new Set(), gates: new Set() };
+  let cachedTodayTasks = [];
+  let cachedPhaseGates = [];
 
   function formatMetaParts(meta) {
     if (!meta || typeof meta !== "object") return [];
@@ -558,36 +561,271 @@
     renderSCurve(data.sprints, data.snapshots);
   }
 
-  function renderTodayTasks(tasks) {
-    const ul = $("#today-tasks");
+  function focusAndScroll(selector) {
+    const node = $(selector);
+    if (!node) return;
+    if (typeof node.scrollIntoView === "function") {
+      node.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    if (typeof node.focus === "function") {
+      node.focus();
+    }
+  }
+
+  function runTaskAction(action, coachPrompt = "") {
+    const target = action || (coachPrompt ? { tab: "sprint", focus: "chat", prompt: coachPrompt } : null);
+    if (!target || !target.tab) return;
+
+    if (target.tab === "studio") {
+      const modeSel = $("#studio-mode");
+      if (modeSel && target.mode) modeSel.value = target.mode;
+      switchTab("studio");
+      const editor = $("#studio-editor");
+      if (editor && editor.value.trim()) runLint();
+      focusAndScroll("#studio-brief");
+      return;
+    }
+
+    if (target.tab === "cleaner") {
+      const bucketSel = $("#cleaner-bucket-filter");
+      if (bucketSel) bucketSel.value = target.bucket || "ALL";
+      switchTab("cleaner");
+      focusAndScroll(target.focus === "import" ? "#archive-file-input" : "#cleaner-batch");
+      return;
+    }
+
+    if (target.tab === "settings") {
+      const fileSel = $("#state-file-select");
+      if (fileSel && target.file) fileSel.value = target.file;
+      switchTab("settings");
+      focusAndScroll(target.focus === "audit" ? "#audit-file-input" : "#state-file-editor");
+      return;
+    }
+
+    if (target.tab === "today") {
+      switchTab("today");
+      if (target.focus === "followers") {
+        focusAndScroll("#input-followers");
+      }
+      return;
+    }
+
+    if (target.tab === "sprint") {
+      switchTab("sprint");
+      const prompt = target.prompt || coachPrompt || "";
+      if (prompt) {
+        const input = $("#chat-input");
+        if (input) input.value = prompt;
+        focusAndScroll("#chat-input");
+        showToast("Pre-filled Coach Chat — review and press Send");
+      }
+    }
+  }
+
+  function renderChecklist(cfg) {
+    const ul = $(cfg.listSelector);
+    if (!ul) return;
     ul.textContent = "";
-    const doneCnt = tasks.filter((t) => t.done).length;
-    $("#today-progress").textContent = `${doneCnt}/${tasks.length} done`;
-    for (const t of tasks) {
+
+    const items = Array.isArray(cfg.items) ? cfg.items : [];
+    const expSet = checklistExpanded[cfg.stateKey];
+    const doneCnt = items.filter((it) => it.done).length;
+    const progressEl = $(cfg.progressSelector);
+    if (progressEl) progressEl.textContent = `${doneCnt}/${items.length} done`;
+
+    const toggleAllBtn = $(cfg.toggleAllSelector);
+    const guideKeys = items.filter((it) => it.guide).map((it) => cfg.getKey(it));
+    if (toggleAllBtn) {
+      if (!guideKeys.length) {
+        toggleAllBtn.classList.add("hidden");
+        toggleAllBtn.onclick = null;
+      } else {
+        const allOpen = guideKeys.every((k) => expSet.has(k));
+        toggleAllBtn.classList.remove("hidden");
+        toggleAllBtn.textContent = allOpen ? "Collapse all" : "Expand all";
+        toggleAllBtn.onclick = () => {
+          if (allOpen) expSet.clear();
+          else guideKeys.forEach((k) => expSet.add(k));
+          renderChecklist(cfg);
+        };
+      }
+    }
+
+    if (!items.length) {
+      ul.appendChild(el("li", { class: "checklist-empty", text: cfg.emptyText }));
+      return;
+    }
+
+    for (const item of items) {
+      const key = cfg.getKey(item);
+      const guide = item.guide || null;
+      const isOpen = Boolean(guide && expSet.has(key));
+      const guideId = `guide-${cfg.stateKey}-${key}`;
+      const metaText = cfg.getMeta ? cfg.getMeta(item) : "";
+
       const cb = el("input", {
         type: "checkbox",
-        ...(t.done ? { checked: "checked" } : {}),
+        "aria-label": `Mark "${item.label}" done`,
+        ...(item.done ? { checked: "checked" } : {}),
         onchange: async () => {
+          const nextDone = cb.checked;
+          if (nextDone) expSet.delete(key);
           try {
-            const res = await api("/api/today/toggle", {
-              method: "POST",
-              body: JSON.stringify({ task_key: t.task_key, done: cb.checked }),
-            });
-            renderTodayTasks(res.tasks);
-            $("#streak-badge").textContent = `${res.streak}d streak`;
+            await cfg.onToggle(item, nextDone, cb);
           } catch (e) {
+            cb.checked = !nextDone;
             showToast(e.message, true);
           }
         },
       });
-      ul.appendChild(
-        el("li", { class: t.done ? "done" : "" }, [
-          cb,
-          el("span", { class: "task-text", text: t.label }),
-          el("span", { class: "task-meta", text: `${t.minutes}m` }),
-        ])
-      );
+
+      const rightChildren = [];
+      if (metaText) rightChildren.push(el("span", { class: "task-meta", text: metaText }));
+      if (guide) {
+        rightChildren.push(
+          el("span", { class: "task-guide-chip", text: isOpen ? "Hide ▴" : "Guide ▾" })
+        );
+      }
+
+      const rowBody = guide
+        ? el(
+            "button",
+            {
+              type: "button",
+              class: "task-toggle",
+              "aria-expanded": isOpen ? "true" : "false",
+              "aria-controls": guideId,
+              onclick: () => {
+                if (expSet.has(key)) expSet.delete(key);
+                else expSet.add(key);
+                renderChecklist(cfg);
+              },
+            },
+            [
+              el("span", { class: "task-text", text: item.label }),
+              el("span", { class: "task-row-right" }, rightChildren),
+            ]
+          )
+        : el("div", { class: "task-toggle" }, [
+            el("span", { class: "task-text", text: item.label }),
+            rightChildren.length ? el("span", { class: "task-row-right" }, rightChildren) : null,
+          ]);
+
+      const liChildren = [el("div", { class: "task-row" }, [cb, rowBody])];
+
+      if (isOpen && guide) {
+        const panelChildren = [];
+        if (guide.goal) {
+          panelChildren.push(
+            el("div", { class: "task-guide-goal" }, [el("strong", { text: "Goal:" }), guide.goal])
+          );
+        }
+        if (Array.isArray(guide.steps) && guide.steps.length) {
+          panelChildren.push(
+            el("div", {}, [
+              el("div", { class: "task-guide-heading", text: "How to do it" }),
+              el(
+                "ol",
+                { class: "task-guide-steps" },
+                guide.steps.map((step) => el("li", { text: step }))
+              ),
+            ])
+          );
+        }
+        if (guide.ready_when) {
+          panelChildren.push(
+            el("div", { class: "task-ready-box" }, [
+              el("span", { class: "task-ready-check", text: "✓" }),
+              el("span", {}, [el("strong", { text: "Ready to check when:" }), guide.ready_when]),
+            ])
+          );
+        }
+
+        const actionButtons = [];
+        const primaryAction = guide.action || null;
+        if (primaryAction && primaryAction.label) {
+          actionButtons.push(
+            el("button", {
+              type: "button",
+              class: "btn small primary",
+              text: primaryAction.label,
+              onclick: () => runTaskAction(primaryAction, guide.coach_prompt || ""),
+            })
+          );
+        }
+        const primaryIsChat = Boolean(
+          primaryAction && primaryAction.tab === "sprint" && primaryAction.focus === "chat"
+        );
+        if (guide.coach_prompt && !primaryIsChat) {
+          actionButtons.push(
+            el("button", {
+              type: "button",
+              class: "btn small secondary",
+              text: "Ask Coach",
+              onclick: () => runTaskAction(null, guide.coach_prompt),
+            })
+          );
+        }
+        if (actionButtons.length) {
+          panelChildren.push(el("div", { class: "task-actions" }, actionButtons));
+        }
+
+        liChildren.push(el("div", { id: guideId, class: "task-guide" }, panelChildren));
+      }
+
+      const liClasses = [];
+      if (item.done) liClasses.push("done");
+      if (isOpen) liClasses.push("expanded");
+      ul.appendChild(el("li", { class: liClasses.join(" ") }, liChildren));
     }
+  }
+
+  function renderTodayTasks(tasks) {
+    cachedTodayTasks = Array.isArray(tasks) ? tasks : [];
+    renderChecklist({
+      listSelector: "#today-tasks",
+      progressSelector: "#today-progress",
+      toggleAllSelector: "#btn-today-toggle-all",
+      stateKey: "today",
+      items: cachedTodayTasks,
+      getKey: (t) => t.task_key,
+      getMeta: (t) => `${t.minutes}m`,
+      emptyText: "No daily tasks scheduled for today.",
+      onToggle: async (t, nextDone) => {
+        const res = await api("/api/today/toggle", {
+          method: "POST",
+          body: JSON.stringify({ task_key: t.task_key, done: nextDone }),
+        });
+        renderTodayTasks(res.tasks);
+        $("#streak-badge").textContent = `${res.streak}d streak`;
+      },
+    });
+  }
+
+  function renderPhaseGates(gates) {
+    cachedPhaseGates = Array.isArray(gates) ? gates : [];
+    renderChecklist({
+      listSelector: "#phase-gates",
+      progressSelector: "#gates-progress",
+      toggleAllSelector: "#btn-gates-toggle-all",
+      stateKey: "gates",
+      items: cachedPhaseGates,
+      getKey: (g) => g.gate_key,
+      getMeta: () => "",
+      emptyText: "No phase gates configured for this phase.",
+      onToggle: async (g, nextDone) => {
+        const res = await api("/api/sprints/gate", {
+          method: "POST",
+          body: JSON.stringify({ gate_key: g.gate_key, done: nextDone }),
+        });
+        const updated = res && res.gate ? res.gate : { ...g, done: nextDone };
+        cachedPhaseGates = cachedPhaseGates.map((item) =>
+          item.gate_key === g.gate_key ? { ...item, ...updated, done: Boolean(updated.done) } : item
+        );
+        renderPhaseGates(cachedPhaseGates);
+        showToast("Phase gate updated");
+      },
+    });
   }
 
   async function loadSprintTab() {
@@ -604,28 +842,7 @@
     $("#sprint-plan-md").textContent = sp.plan_md || "No sprint plan generated yet.";
     $("#sprint-retro-md").textContent = sp.retro_md || "No sprint retro logged yet.";
 
-    const gateList = $("#phase-gates");
-    gateList.textContent = "";
-    for (const g of dash.phase_gates) {
-      const cb = el("input", {
-        type: "checkbox",
-        ...(g.done ? { checked: "checked" } : {}),
-        onchange: async () => {
-          try {
-            await api("/api/sprints/gate", {
-              method: "POST",
-              body: JSON.stringify({ gate_key: g.gate_key, done: cb.checked }),
-            });
-            showToast("Phase gate updated");
-          } catch (e) {
-            showToast(e.message, true);
-          }
-        },
-      });
-      gateList.appendChild(
-        el("li", { class: g.done ? "done" : "" }, [cb, el("span", { class: "task-text", text: g.label })])
-      );
-    }
+    renderPhaseGates(dash.phase_gates);
 
     const rGrid = $("#roadmap-grid");
     rGrid.textContent = "";

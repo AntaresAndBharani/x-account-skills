@@ -173,6 +173,105 @@ class TestSprintTool(unittest.TestCase):
             sprint_md = (state_dir / "sprint.md").read_text(encoding="utf-8")
             self.assertIn("Sprint 2:", sprint_md)
 
+    def test_task_and_gate_guides_hydration(self):
+        roadmap = sprint.load_roadmap()
+        valid_tabs = {"today", "sprint", "studio", "cleaner", "settings"}
+
+        def assert_valid_guide(guide, ctx):
+            self.assertIsInstance(guide, dict, ctx)
+            self.assertIsInstance(guide.get("goal"), str, ctx)
+            self.assertTrue(guide["goal"].strip(), ctx)
+            steps = guide.get("steps")
+            self.assertIsInstance(steps, list, ctx)
+            self.assertTrue(2 <= len(steps) <= 4, f"{ctx}: expected 2-4 steps, got {len(steps)}")
+            for s in steps:
+                self.assertIsInstance(s, str, ctx)
+                self.assertTrue(s.strip(), ctx)
+            self.assertIsInstance(guide.get("ready_when"), str, ctx)
+            self.assertTrue(guide["ready_when"].strip(), ctx)
+            self.assertIsInstance(guide.get("coach_prompt"), str, ctx)
+            self.assertTrue(guide["coach_prompt"].strip(), ctx)
+            action = guide.get("action")
+            if action is not None:
+                self.assertIsInstance(action, dict, ctx)
+                self.assertTrue(str(action.get("label", "")).strip(), ctx)
+                self.assertIn(action.get("tab"), valid_tabs, ctx)
+
+        # Every gate (15), daily task (12), and weekly overlay task (2) has a valid guide
+        gate_count = 0
+        task_count = 0
+        for ph in roadmap["phases"]:
+            for g in ph["gates"]:
+                assert_valid_guide(g.get("guide"), f"phase {ph['phase']} gate {g['key']}")
+                gate_count += 1
+            for t in ph["daily_tasks"]:
+                assert_valid_guide(t.get("guide"), f"phase {ph['phase']} task {t['key']}")
+                task_count += 1
+        for wd, t in roadmap["weekly_overlay_tasks"].items():
+            assert_valid_guide(t.get("guide"), f"weekly overlay {wd} task {t['key']}")
+        self.assertEqual(gate_count, 15)
+        self.assertEqual(task_count, 12)
+        self.assertEqual(len(roadmap["weekly_overlay_tasks"]), 2)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            sprint.init_coach(state_dir, start_date="2027-01-04", start_followers=100, target_followers=10000)
+
+            # Phase 0 status, today tasks, toggle_daily_task, roadmap, and toggle_gate include guides
+            st0 = sprint.get_status(state_dir)
+            for t in st0["today_tasks"]:
+                assert_valid_guide(t.get("guide"), f"p0 status task {t['task_key']}")
+            for g in st0["phase_gates"]:
+                assert_valid_guide(g.get("guide"), f"p0 status gate {g['gate_key']}")
+
+            p0_reply = next(t for t in st0["today_tasks"] if t["task_key"] == "reply_block")["guide"]
+            p0_post = next(t for t in st0["today_tasks"] if t["task_key"] == "daily_post")["guide"]
+
+            toggled_tasks = sprint.toggle_daily_task(state_dir, "daily_post", done=True)
+            for t in toggled_tasks:
+                assert_valid_guide(t.get("guide"), f"toggled task {t['task_key']}")
+
+            road = sprint.list_roadmap_data(state_dir)
+            self.assertEqual(len(road["gates"]), 15)
+            for g in road["gates"]:
+                assert_valid_guide(g.get("guide"), f"roadmap gate {g['gate_key']}")
+
+            toggled_gate = sprint.toggle_gate(state_dir, "p0_voice_locked", done=True)
+            assert_valid_guide(toggled_gate.get("guide"), "toggled gate p0_voice_locked")
+
+            # Seed an active UNFOLLOW follow and advance into Phase 1 to verify dynamic cleanup_batch
+            # plus phase-distinct guides for duplicate keys (reply_block, daily_post)
+            conn = cleaner.connect_db(state_dir)
+            try:
+                cleaner.upsert_accounts(
+                    conn,
+                    cleaner.parse_following_paste("Noisy Bot\n@noisybot99\nCrypto giveaway spam\n"),
+                )
+                conn.execute("UPDATE follows SET bucket='UNFOLLOW', status='active', protected=0 WHERE handle='noisybot99'")
+                conn.commit()
+            finally:
+                conn.close()
+
+            adv = sprint.advance_sprint(state_dir, force=True)
+            self.assertTrue(adv["advanced"])
+            tomorrow = (date.today() + timedelta(days=1)).isoformat()
+            p1_tasks = sprint.get_today_tasks(state_dir, date_str=tomorrow)
+            p1_by_key = {t["task_key"]: t for t in p1_tasks}
+            self.assertIn("cleanup_batch", p1_by_key)
+            assert_valid_guide(p1_by_key["cleanup_batch"].get("guide"), "dynamic p1 cleanup_batch")
+            self.assertNotEqual(p1_by_key["reply_block"]["guide"]["goal"], p0_reply["goal"])
+            self.assertNotEqual(p1_by_key["daily_post"]["guide"]["goal"], p0_post["goal"])
+
+            # Mutating returned guide does not mutate subsequent calls
+            p1_by_key["reply_block"]["guide"]["steps"].append("mutated")
+            p1_tasks_again = sprint.get_today_tasks(state_dir, date_str=tomorrow)
+            p1_reply_again = next(t for t in p1_tasks_again if t["task_key"] == "reply_block")
+            self.assertNotIn("mutated", p1_reply_again["guide"]["steps"])
+
+            # sprint.md remains concise (does not dump guide playbooks)
+            sprint_md = (state_dir / "sprint.md").read_text(encoding="utf-8")
+            self.assertNotIn("Ready to check when:", sprint_md)
+
 
 if __name__ == "__main__":
     unittest.main()

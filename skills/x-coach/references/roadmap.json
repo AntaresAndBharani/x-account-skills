@@ -18,23 +18,103 @@
       "gates": [
         {
           "key": "p0_voice_locked",
-          "label": "Lock voice.md with positioning spine, 3+ positions, and off-limits"
+          "label": "Lock voice.md with positioning spine, 3+ positions, and off-limits",
+          "guide": {
+            "goal": "Anchor every agy draft and Coach Chat reply in a sharp, repeatable editorial identity.",
+            "steps": [
+              "Open Voice & Audit → State Files and select voice.md (or load the quant-ai-cs-math preset as a starter).",
+              "Write a clear 1-sentence positioning spine, at least 3 distinct core or contrarian positions, and explicit off-limits topics.",
+              "Click Save File so Studio, Coach Chat, and CLI /x-* skills use the updated voice immediately."
+            ],
+            "ready_when": "voice.md is saved with a finalized positioning spine, 3+ explicit positions, and an off-limits list.",
+            "action": {
+              "label": "Edit voice.md →",
+              "tab": "settings",
+              "file": "voice.md",
+              "focus": "editor"
+            },
+            "coach_prompt": "Review my current voice.md and help me sharpen my positioning spine, 3+ core positions, and off-limits."
+          }
         },
         {
           "key": "p0_profile_85",
-          "label": "Score profile >= 85/100 using /x-profile rubric and update bio + header"
+          "label": "Score profile >= 85/100 using /x-profile rubric and update bio + header",
+          "guide": {
+            "goal": "Maximize follower conversion when reply readers click through to your X profile.",
+            "steps": [
+              "Open Coach Chat and run the /x-profile rubric against your current bio, header, handle, and link.",
+              "Tighten any weak dimension (clarity, proof of work, niche keywords, or CTA) until your score reaches >= 85/100.",
+              "Update your bio and header image live on X to match the revised positioning."
+            ],
+            "ready_when": "Your bio and header are live on X and score >= 85/100 on the /x-profile rubric.",
+            "action": {
+              "label": "Run /x-profile in Coach →",
+              "tab": "sprint",
+              "focus": "chat",
+              "prompt": "Run the /x-profile rubric on my bio and header against voice.md and score it out of 100 with exact fixes."
+            },
+            "coach_prompt": "Run the /x-profile rubric on my bio and header against voice.md and score it out of 100 with exact fixes."
+          }
         },
         {
           "key": "p0_pinned_post",
-          "label": "Publish a signature pinned post explaining why to follow"
+          "label": "Publish a signature pinned post explaining why to follow",
+          "guide": {
+            "goal": "Give every profile visitor a 10-second reason to follow plus proof of what you publish.",
+            "steps": [
+              "Open Studio in /x-post or /x-thread mode and outline who you are, what you build or analyze, and 3 concrete topics you cover.",
+              "Click Draft with agy, then run Apply Humanizer and check Hook Score and the above-the-fold preview.",
+              "Publish the post on X, pin it to your profile, and mark the saved draft posted."
+            ],
+            "ready_when": "Your signature intro post is published and pinned to the top of your X profile.",
+            "action": {
+              "label": "Draft in Studio →",
+              "tab": "studio",
+              "mode": "post",
+              "focus": "brief"
+            },
+            "coach_prompt": "Draft 2 options for my signature pinned post based on voice.md explaining why someone in my niche should follow."
+          }
         },
         {
           "key": "p0_vip_seeded",
-          "label": "Classify follows via /x-clean and promote >= 15 VIP_ENGAGE accounts to plan.md"
+          "label": "Classify follows via /x-clean and promote >= 15 VIP_ENGAGE accounts to plan.md",
+          "guide": {
+            "goal": "Build a focused daily reply list of high-signal peers and niche leaders before scaling output.",
+            "steps": [
+              "Open Follow Cleaner and import your following.js archive or paste a following batch from X.",
+              "Run Offline Quick Score and/or AI Classify (agy), then tag at least 15 top niche voices as VIP_ENGAGE.",
+              "Click Promote VIPs → plan.md to sync your reply roster into your engagement plan."
+            ],
+            "ready_when": "At least 15 accounts are classified as VIP_ENGAGE and promoted to plan.md.",
+            "action": {
+              "label": "Open Follow Cleaner →",
+              "tab": "cleaner",
+              "bucket": "VIP_ENGAGE",
+              "focus": "import"
+            },
+            "coach_prompt": "Help me select the best 15+ VIP_ENGAGE accounts for daily high-signal replies in Sprint 1."
+          }
         },
         {
           "key": "p0_cleanup_started",
-          "label": "Complete at least 3 daily safe follow-cleanup batches (90+ noisy follows removed)"
+          "label": "Complete at least 3 daily safe follow-cleanup batches (90+ noisy follows removed)",
+          "guide": {
+            "goal": "Establish a safe cleanup cadence and sharpen your Home feed's signal-to-noise ratio.",
+            "steps": [
+              "Open Follow Cleaner each day and work through Today's Safe Manual Batch (up to 30 unfollows/day).",
+              "Click Open on X to unfollow manually, then click Mark Unfollowed in the app to keep counts accurate.",
+              "Repeat across at least 3 separate days until 90+ noisy follows have been removed."
+            ],
+            "ready_when": "At least 3 daily safe batches are completed with 90+ noisy follows marked unfollowed.",
+            "action": {
+              "label": "Open Follow Cleaner →",
+              "tab": "cleaner",
+              "bucket": "UNFOLLOW",
+              "focus": "batch"
+            },
+            "coach_prompt": "Check my Follow Cleaner progress and suggest how to handle borderline KEEP vs. UNFOLLOW accounts."
+          }
         }
       ],
       "daily_tasks": [
@@ -42,19 +122,67 @@
           "key": "cleanup_batch",
           "label": "Manual follow-cleaner batch (up to daily cap)",
           "minutes": 10,
-          "category": "clean"
+          "category": "clean",
+          "guide": {
+            "goal": "Remove noisy or off-niche follows safely so your Home feed surfaces high-signal domain conversations.",
+            "steps": [
+              "Open Follow Cleaner and review Today's Safe Manual Batch.",
+              "Click Open on X for each UNFOLLOW candidate and unfollow manually on X (stay within your daily cap).",
+              "Click Mark Unfollowed (or Protect / VIP if keeping them) to update your remaining daily allowance."
+            ],
+            "ready_when": "Today's batch is processed or you hit the daily safe unfollow cap.",
+            "action": {
+              "label": "Open Follow Cleaner →",
+              "tab": "cleaner",
+              "bucket": "UNFOLLOW",
+              "focus": "batch"
+            },
+            "coach_prompt": "Help me prioritize today's Follow Cleaner batch and decide which borderline accounts to mute vs. unfollow."
+          }
         },
         {
           "key": "reply_block",
           "label": "Write 10 high-signal replies on VIP_ENGAGE accounts",
           "minutes": 15,
-          "category": "engage"
+          "category": "engage",
+          "guide": {
+            "goal": "Earn early profile visits by adding concrete substance under top voices in your niche.",
+            "steps": [
+              "Check your VIP_ENGAGE list in plan.md (or filter Follow Cleaner to VIP_ENGAGE).",
+              "Pick 10 recent posts and reply with a specific takeaway, counterexample, or math/code nuance — skip generic praise.",
+              "Draft tricky replies in Studio (/x-comment) and run Apply Humanizer before posting on X."
+            ],
+            "ready_when": "10 substantive replies are live on X under VIP_ENGAGE accounts.",
+            "action": {
+              "label": "Open Studio (/x-comment) →",
+              "tab": "studio",
+              "mode": "comment",
+              "focus": "brief"
+            },
+            "coach_prompt": "Give me 3 sharp reply angles for today's VIP_ENGAGE reply block based on my voice.md positioning."
+          }
         },
         {
           "key": "daily_post",
           "label": "Draft, humanize, and publish 1 sharp post",
           "minutes": 15,
-          "category": "publish"
+          "category": "publish",
+          "guide": {
+            "goal": "Publish one clear, specific insight daily so visitors checking your profile immediately see why to follow.",
+            "steps": [
+              "Open Studio in /x-post mode and enter one concrete idea, lesson, or chart insight.",
+              "Click Draft with agy, then Apply Humanizer until Hook Score and Human Score look clean.",
+              "Copy or Open in X Composer, publish on X, and click Mark Posted in Saved Draft Queue (auto-logs to log.md)."
+            ],
+            "ready_when": "1 sharp post is published on X and marked posted in Studio (or checked off here).",
+            "action": {
+              "label": "Open Studio (/x-post) →",
+              "tab": "studio",
+              "mode": "post",
+              "focus": "brief"
+            },
+            "coach_prompt": "Suggest 3 sharp single-post ideas for today's post grounded in my voice.md and Sprint 1 goals."
+          }
         }
       ]
     },
@@ -70,19 +198,82 @@
       "gates": [
         {
           "key": "p1_followers_1k",
-          "label": "Reach 1,000 followers (or 80%+ pace with rising profile visit conversion)"
+          "label": "Reach 1,000 followers (or 80%+ pace with rising profile visit conversion)",
+          "guide": {
+            "goal": "Confirm your reply-first distribution engine is converting attention into durable followers.",
+            "steps": [
+              "Log your latest follower and following counts on the Today tab.",
+              "Check the 0 → 10K S-Curve Pace badge and required weekly rate against the 1,000-follower milestone.",
+              "If below 80% pace, ask Coach Chat which hook formula or reply mix needs adjustment."
+            ],
+            "ready_when": "Follower snapshot shows >= 1,000 followers (or >= 80% pace with improving profile visit conversion).",
+            "action": {
+              "label": "Log Followers →",
+              "tab": "today",
+              "focus": "followers"
+            },
+            "coach_prompt": "Analyze my current follower pace toward 1,000 and recommend the highest-leverage adjustment this sprint."
+          }
         },
         {
           "key": "p1_streak_30",
-          "label": "Log 30+ daily execution check-ins across Phase 1"
+          "label": "Log 30+ daily execution check-ins across Phase 1",
+          "guide": {
+            "goal": "Build compounding distribution momentum through consistent daily reps.",
+            "steps": [
+              "Complete your daily 30–45m checklist on the Today tab every day you publish or reply.",
+              "Keep your check-ins honest so your streak and pace reflect real shipping cadence.",
+              "Review your recent posted history in log.md when checking total Phase 1 consistency."
+            ],
+            "ready_when": "You have logged 30+ daily execution check-ins across Phase 1.",
+            "action": {
+              "label": "View log.md →",
+              "tab": "settings",
+              "file": "log.md",
+              "focus": "editor"
+            },
+            "coach_prompt": "Review my recent daily execution consistency and help me protect my streak on busy days."
+          }
         },
         {
           "key": "p1_first_audit",
-          "label": "Run at least 2 /x-audit CSV analyses and record top 2 hook formulas"
+          "label": "Run at least 2 /x-audit CSV analyses and record top 2 hook formulas",
+          "guide": {
+            "goal": "Replace guesswork with real X Analytics evidence on which hooks and topics drive followers.",
+            "steps": [
+              "Export your post analytics CSV from x.com/i/account_analytics (X Premium).",
+              "Open Voice & Audit → X Analytics CSV Audit, upload the CSV, and click Run Audit.",
+              "Repeat on a second sprint cycle and record your top 2 performing hook formulas in swipe.md or plan.md."
+            ],
+            "ready_when": "At least 2 CSV audits have been run and your top 2 hook formulas are documented in swipe.md or plan.md.",
+            "action": {
+              "label": "Upload Audit CSV →",
+              "tab": "settings",
+              "file": "swipe.md",
+              "focus": "audit"
+            },
+            "coach_prompt": "Help me interpret my latest /x-audit results and turn my top 2 hook formulas into repeatable templates."
+          }
         },
         {
           "key": "p1_peer_circle",
-          "label": "Build mutual reply habits with 5+ peer-sized accounts in your niche"
+          "label": "Build mutual reply habits with 5+ peer-sized accounts in your niche",
+          "guide": {
+            "goal": "Create a tight niche circle where peers consistently amplify and debate your ideas.",
+            "steps": [
+              "Identify 5+ accounts near your follower size posting sharp AI, CS, or quant work.",
+              "Track them as VIP_ENGAGE in Follow Cleaner and note them in plan.md.",
+              "Exchange thoughtful replies (and 1–2 genuine peer DMs/week) until mutual conversations become routine."
+            ],
+            "ready_when": "At least 5 peer-sized accounts regularly engage in mutual replies with you.",
+            "action": {
+              "label": "Edit plan.md →",
+              "tab": "settings",
+              "file": "plan.md",
+              "focus": "editor"
+            },
+            "coach_prompt": "Suggest a concise, zero-spam DM opener to deepen rapport with peer-sized accounts who reply to my posts."
+          }
         }
       ],
       "daily_tasks": [
@@ -90,19 +281,67 @@
           "key": "reply_block",
           "label": "20-minute reply block (5 reach + 3 peer + 2 builders before posting)",
           "minutes": 20,
-          "category": "engage"
+          "category": "engage",
+          "guide": {
+            "goal": "Warm up the algorithm and your niche graph before publishing today's post.",
+            "steps": [
+              "Spend 20 minutes replying to 5 larger reach accounts, 3 peer-sized accounts, and 2 active builders from plan.md.",
+              "Add concrete insight, data, or a sharp follow-up question in every reply (draft tough ones in Studio /x-comment).",
+              "Avoid dropping self-promo links; let your profile and pinned post do the converting."
+            ],
+            "ready_when": "10 targeted replies (5 reach + 3 peer + 2 builders) are posted before your main post.",
+            "action": {
+              "label": "Open Studio (/x-comment) →",
+              "tab": "studio",
+              "mode": "comment",
+              "focus": "brief"
+            },
+            "coach_prompt": "Help me craft sharp replies for today's 5 reach + 3 peer + 2 builder reply block."
+          }
         },
         {
           "key": "daily_post",
           "label": "Draft, humanize, and publish 1 daily post",
           "minutes": 15,
-          "category": "publish"
+          "category": "publish",
+          "guide": {
+            "goal": "Ship one high-signal daily post (or weekly visual/code/chart breakdown) that earns saves and replies.",
+            "steps": [
+              "Open Studio in /x-post mode and test one specific angle tied to your current Phase 1 pillars.",
+              "Generate with agy, apply the Humanizer, and verify Hook Score + weighted char count.",
+              "Publish on X and mark posted in Studio's Saved Draft Queue so log.md stays updated."
+            ],
+            "ready_when": "1 post is published on X and marked posted in Studio (or checked off here).",
+            "action": {
+              "label": "Open Studio (/x-post) →",
+              "tab": "studio",
+              "mode": "post",
+              "focus": "brief"
+            },
+            "coach_prompt": "Give me 3 Phase 1 post ideas (including 1 visual/code/chart angle) tailored to my voice.md."
+          }
         },
         {
           "key": "first_hour_replies",
           "label": "Reply to comments in the first hour after posting",
           "minutes": 5,
-          "category": "engage"
+          "category": "engage",
+          "guide": {
+            "goal": "Boost early engagement velocity and turn readers who comment into repeat followers.",
+            "steps": [
+              "Check notifications within 60 minutes of publishing today's post.",
+              "Answer every substantive comment with a concise follow-up or clarifying question (use Studio /x-reply if helpful).",
+              "Note any recurring reader question as a seed for a future post or thread."
+            ],
+            "ready_when": "First-hour comments on today's post are answered with thoughtful replies.",
+            "action": {
+              "label": "Open Studio (/x-reply) →",
+              "tab": "studio",
+              "mode": "reply",
+              "focus": "brief"
+            },
+            "coach_prompt": "Help me draft crisp, non-generic replies to the comments on my latest post."
+          }
         }
       ]
     },
@@ -118,15 +357,62 @@
       "gates": [
         {
           "key": "p2_followers_5k",
-          "label": "Reach 5,000 followers with consistent bookmark & share rates"
+          "label": "Reach 5,000 followers with consistent bookmark & share rates",
+          "guide": {
+            "goal": "Verify that flagship threads and artifacts are compounding into high-trust authority growth.",
+            "steps": [
+              "Log your current follower and following counts on Today.",
+              "Review bookmark and share rates in your latest /x-audit report.",
+              "Double down on the flagship topics showing the highest bookmarks per impression."
+            ],
+            "ready_when": "Follower snapshot shows >= 5,000 followers with steady bookmark and share rates.",
+            "action": {
+              "label": "Log Followers →",
+              "tab": "today",
+              "focus": "followers"
+            },
+            "coach_prompt": "Review my pace toward 5,000 followers and suggest which flagship format to emphasize next sprint."
+          }
         },
         {
           "key": "p2_flagship_artifacts",
-          "label": "Ship 4+ flagship artifacts (open-source repo, notebook, benchmark, or deep write-up)"
+          "label": "Ship 4+ flagship artifacts (open-source repo, notebook, benchmark, or deep write-up)",
+          "guide": {
+            "goal": "Create tangible proof-of-work assets that attract shares, bookmarks, and inbound opportunities.",
+            "steps": [
+              "Pick a concrete problem in your niche and ship a repo, benchmark, notebook, or deep technical write-up.",
+              "Open Studio in /x-repurpose or /x-thread mode to turn the artifact into a flagship breakdown plus supporting posts.",
+              "Log each shipped artifact link and launch outcome in log.md."
+            ],
+            "ready_when": "4+ flagship artifacts are shipped, shared on X, and recorded in log.md.",
+            "action": {
+              "label": "Repurpose in Studio →",
+              "tab": "studio",
+              "mode": "repurpose",
+              "focus": "brief"
+            },
+            "coach_prompt": "Help me scope my next flagship artifact and plan its X launch thread plus repurposed posts."
+          }
         },
         {
           "key": "p2_audit_loop",
-          "label": "Run bi-weekly /x-audit CSV retros and prune bottom-performing formats"
+          "label": "Run bi-weekly /x-audit CSV retros and prune bottom-performing formats",
+          "guide": {
+            "goal": "Protect your writing hours by cutting low-leverage formats and concentrating on proven winners.",
+            "steps": [
+              "Export the latest 14-day CSV from x.com/i/account_analytics.",
+              "Upload it in Voice & Audit → X Analytics CSV Audit and click Run Audit.",
+              "Prune the bottom-performing format in plan.md and promote your top-performing format for the next sprint."
+            ],
+            "ready_when": "Your bi-weekly /x-audit retro is complete and low-performing formats are pruned in plan.md.",
+            "action": {
+              "label": "Upload Audit CSV →",
+              "tab": "settings",
+              "file": "plan.md",
+              "focus": "audit"
+            },
+            "coach_prompt": "Compare my recent /x-audit results and tell me which format to prune and which to double down on."
+          }
         }
       ],
       "daily_tasks": [
@@ -134,19 +420,67 @@
           "key": "reply_block",
           "label": "Targeted reply & quote block on high-leverage niche conversations",
           "minutes": 15,
-          "category": "engage"
+          "category": "engage",
+          "guide": {
+            "goal": "Stay visible in the sharpest daily debates with authoritative takes rather than volume replies.",
+            "steps": [
+              "Scan VIP_ENGAGE and breaking niche threads for 3–5 high-leverage conversations.",
+              "Write crisp replies or quote-posts adding original evidence, math, or practitioner context.",
+              "Use Studio (/x-comment) to tighten wording and pass the Humanizer before posting."
+            ],
+            "ready_when": "Your 15-minute strategic reply and quote block is complete on X.",
+            "action": {
+              "label": "Open Studio (/x-comment) →",
+              "tab": "studio",
+              "mode": "comment",
+              "focus": "brief"
+            },
+            "coach_prompt": "Draft a sharp quote-post or reply angle for a high-leverage niche debate today."
+          }
         },
         {
           "key": "daily_post",
           "label": "Publish 1 core post or advance this week's flagship thread/artifact",
           "minutes": 20,
-          "category": "publish"
+          "category": "publish",
+          "guide": {
+            "goal": "Move your weekly flagship asset forward while maintaining a strong daily publishing cadence.",
+            "steps": [
+              "Decide whether today is a core /x-post or a milestone block on your weekly flagship /x-thread.",
+              "Draft and humanize in Studio, paying close attention to the above-the-fold hook and concrete proof.",
+              "Save progress in the Draft Queue or mark posted once live on X."
+            ],
+            "ready_when": "1 core post is live on X or a concrete section of this week's flagship thread/artifact is drafted.",
+            "action": {
+              "label": "Open Studio (/x-thread) →",
+              "tab": "studio",
+              "mode": "thread",
+              "focus": "brief"
+            },
+            "coach_prompt": "Help me tighten the hook and structure for today's core post or flagship thread section."
+          }
         },
         {
           "key": "first_hour_replies",
           "label": "Engage first-hour replies and note high-signal reader questions",
           "minutes": 5,
-          "category": "engage"
+          "category": "engage",
+          "guide": {
+            "goal": "Deepen authority with thoughtful answers and harvest reader questions for your next artifact.",
+            "steps": [
+              "Check comments within 60 minutes of posting and answer key questions thoroughly.",
+              "Draft nuanced technical answers in Studio (/x-reply) when precision matters.",
+              "Capture any recurring question or objection in swipe.md or plan.md for future deep dives."
+            ],
+            "ready_when": "First-hour replies are answered and high-signal questions are captured.",
+            "action": {
+              "label": "Open Studio (/x-reply) →",
+              "tab": "studio",
+              "mode": "reply",
+              "focus": "brief"
+            },
+            "coach_prompt": "Turn these reader questions into angles for next week's thread or flagship artifact."
+          }
         }
       ]
     },
@@ -162,15 +496,62 @@
       "gates": [
         {
           "key": "p3_followers_10k",
-          "label": "Reach 10,000 followers by the end of 2027"
+          "label": "Reach 10,000 followers by the end of 2027",
+          "guide": {
+            "goal": "Hit the 2027 target with a repeatable, high-signal content engine.",
+            "steps": [
+              "Log your latest follower snapshot on the Today tab.",
+              "Compare current trajectory against the S-Curve target in Sprint Coach.",
+              "Run a Sprint Retro to lock in what keeps compounding past 10K."
+            ],
+            "ready_when": "Follower snapshot shows >= 10,000 followers.",
+            "action": {
+              "label": "Log Followers →",
+              "tab": "today",
+              "focus": "followers"
+            },
+            "coach_prompt": "Review my final push toward 10,000 followers and identify the highest-ROI breakout moves."
+          }
         },
         {
           "key": "p3_franchise_series",
-          "label": "Establish 1-2 repeatable weekly content franchises readers expect"
+          "label": "Establish 1-2 repeatable weekly content franchises readers expect",
+          "guide": {
+            "goal": "Turn occasional hits into predictable weekly appointments your audience looks forward to.",
+            "steps": [
+              "Review swipe.md and your latest /x-audit report to find your top 1–2 repeating formats.",
+              "Name each franchise, lock its weekly slot and template in plan.md.",
+              "Ship at least 3 consecutive installments on schedule."
+            ],
+            "ready_when": "1–2 named weekly franchises are documented in plan.md and shipping consistently.",
+            "action": {
+              "label": "Edit swipe.md →",
+              "tab": "settings",
+              "file": "swipe.md",
+              "focus": "editor"
+            },
+            "coach_prompt": "Help me design 1–2 repeatable weekly content franchises from my highest-performing formats."
+          }
         },
         {
           "key": "p3_quarterly_clean",
-          "label": "Complete quarterly /x-clean re-audit to keep feed signal sharp"
+          "label": "Complete quarterly /x-clean re-audit to keep feed signal sharp",
+          "guide": {
+            "goal": "Prevent feed drift and keep your engagement roster aligned with your current audience.",
+            "steps": [
+              "Open Follow Cleaner and re-import your latest following.js archive or recent additions.",
+              "Run Offline Quick Score / AI Classify (agy) to re-bucket stale accounts and promote rising peers to VIP_ENGAGE.",
+              "Process your safe daily unfollow batches until your feed feels crisp again."
+            ],
+            "ready_when": "Your quarterly /x-clean re-audit is complete and VIP_ENGAGE is synced to plan.md.",
+            "action": {
+              "label": "Open Follow Cleaner →",
+              "tab": "cleaner",
+              "bucket": "ALL",
+              "focus": "import"
+            },
+            "coach_prompt": "Help me plan a quarterly /x-clean re-audit to prune stale follows and refresh my VIP_ENGAGE list."
+          }
         }
       ],
       "daily_tasks": [
@@ -178,19 +559,67 @@
           "key": "signal_scan",
           "label": "Scan niche outliers / breaking papers for 1 high-conviction quote take",
           "minutes": 10,
-          "category": "research"
+          "category": "research",
+          "guide": {
+            "goal": "Catch timely outlier posts or papers early while adding a differentiated expert lens.",
+            "steps": [
+              "Check your VIP_ENGAGE list, arXiv/GitHub feeds, or recent /x-viral outliers in swipe.md.",
+              "Pick one high-signal item where you have a clear, non-obvious take or critique.",
+              "Draft a fast quote-take in Studio (/x-comment) and run Apply Humanizer before publishing."
+            ],
+            "ready_when": "1 high-conviction quote take is published or queued in Studio.",
+            "action": {
+              "label": "Open Studio (/x-comment) →",
+              "tab": "studio",
+              "mode": "comment",
+              "focus": "brief"
+            },
+            "coach_prompt": "Help me turn a breaking paper or niche outlier into a sharp, high-conviction quote take."
+          }
         },
         {
           "key": "daily_post",
           "label": "Publish daily post or recurring franchise installment",
           "minutes": 20,
-          "category": "publish"
+          "category": "publish",
+          "guide": {
+            "goal": "Compound breakout reach by shipping proven franchise formats on a reliable rhythm.",
+            "steps": [
+              "Open Studio in /x-post or /x-thread mode using your winning hook structure from swipe.md.",
+              "Generate with agy, run Apply Humanizer, and verify the fold preview and weighted character count.",
+              "Publish on X and mark posted in Saved Draft Queue."
+            ],
+            "ready_when": "Today's post or franchise installment is live on X and marked posted.",
+            "action": {
+              "label": "Open Studio (/x-post) →",
+              "tab": "studio",
+              "mode": "post",
+              "focus": "brief"
+            },
+            "coach_prompt": "Draft today's recurring franchise installment using my top-performing hook formula in swipe.md."
+          }
         },
         {
           "key": "reply_block",
           "label": "High-leverage replies & first-hour thread stewardship",
           "minutes": 10,
-          "category": "engage"
+          "category": "engage",
+          "guide": {
+            "goal": "Steward comments on breakout threads and reinforce ties with top builders in your niche.",
+            "steps": [
+              "Answer top comments and substantive pushback on your active posts within the first hour.",
+              "Leave 3–5 concise, high-signal replies on adjacent breakout conversations.",
+              "Save standout reader insights or future thread prompts into swipe.md."
+            ],
+            "ready_when": "First-hour thread replies and high-leverage niche replies are complete.",
+            "action": {
+              "label": "Open Studio (/x-reply) →",
+              "tab": "studio",
+              "mode": "reply",
+              "focus": "brief"
+            },
+            "coach_prompt": "Help me respond thoughtfully to the sharpest pushback or questions on today's thread."
+          }
         }
       ]
     }
@@ -200,13 +629,44 @@
       "key": "weekly_deep_draft",
       "label": "Draft this week's deep thread / Premium long-post",
       "minutes": 15,
-      "category": "publish"
+      "category": "publish",
+      "guide": {
+        "goal": "Build one high-bookmark flagship piece each week that compounds profile visits and shares.",
+        "steps": [
+          "Open Studio in /x-thread mode (keep X Premium enabled to inspect the 'Show more' fold line).",
+          "Outline a concrete breakdown (benchmark, math intuition, or system walkthrough) and click Draft with agy.",
+          "Click Save Draft so it's queued for polishing and publishing later this week."
+        ],
+        "ready_when": "A full thread or Premium long-post draft is saved in Studio with a strong hook above the fold.",
+        "action": {
+          "label": "Open Studio (/x-thread) →",
+          "tab": "studio",
+          "mode": "thread",
+          "focus": "brief"
+        },
+        "coach_prompt": "Outline this week's deep thread / Premium long-post based on my positioning spine and active sprint plan."
+      }
     },
     "6": {
       "key": "weekly_review_log",
       "label": "Log follower count & review /x-plan for next week",
       "minutes": 10,
-      "category": "review"
+      "category": "review",
+      "guide": {
+        "goal": "Close the weekly feedback loop with real numbers and a clear plan before Monday.",
+        "steps": [
+          "Enter your latest Followers and Following counts on Today and click Log Snapshot.",
+          "Check your delta vs. Sprint Target and Required / wk pace.",
+          "Review plan.md (or ask Coach Chat for a quick /x-plan adjustment) to lock next week's top angles."
+        ],
+        "ready_when": "This week's follower snapshot is logged and next week's priorities in plan.md are updated.",
+        "action": {
+          "label": "Log Followers →",
+          "tab": "today",
+          "focus": "followers"
+        },
+        "coach_prompt": "Review my follower pace this week and help me adjust /x-plan priorities for next week."
+      }
     }
   }
 }
