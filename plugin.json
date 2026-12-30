@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "x-account-skills",
   "displayName": "X Account Skills",
-  "version": "1.0.0",
-  "description": "Twelve skills and nine zero-dependency tools to draft, humanize, plan, and audit X (Twitter) content in your own voice without auto-posting.",
+  "version": "1.1.0",
+  "description": "Fourteen skills, eleven zero-dependency tools, and a local agy-backed PWA to coach an X account from 0 to 10K, clean follows safely, and draft in your own voice.",
   "author": {
     "name": "AntaresAndBharani",
     "url": "https://github.com/AntaresAndBharani"
@@ -18,8 +18,9 @@
     "content",
     "writing",
     "humanizer",
-    "social",
-    "marketing",
-    "analytics"
+    "coach",
+    "growth",
+    "analytics",
+    "pwa"
   ]
 }

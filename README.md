@@ -1,8 +1,9 @@
 # x-account-skills
 
-Twelve Google Antigravity skills, one model-triggered guardrail rule, and nine
-zero-dependency Python 3 tools to run an X (Twitter) account in your own voice.
-Free, MIT, no signup, no API key, nothing to connect.
+Fourteen Google Antigravity skills, one model-triggered guardrail rule, eleven
+zero-dependency Python 3 tools, and a zero-dependency local PWA backed by `agy`
+CLI to run and grow an X (Twitter) account from 0 to 10K in your own voice.
+Free, MIT, no signup, no X API key, nothing to scrape.
 
 They build your voice profile, write posts from 21 scored hook formulas, cut
 threads to X's exact weighted character count, draft comments and replies,
@@ -69,14 +70,17 @@ Every skill resolves your state directory (`$X_STATE`) in this order:
    a dedicated brand repo or Remote Agents).
 2. `~/.gemini/config/x/` globally across all workspaces (default).
 
-Your four personal files live directly inside `$X_STATE/`: `voice.md`,
-`plan.md`, `log.md`, and `swipe.md`. The skills read each other's output.
+Your shared personal files live directly inside `$X_STATE/`: `voice.md`,
+`plan.md`, `log.md`, `swipe.md`, `sprint.md`, `cleaner.md`, and `coach.db`
+(SQLite index shared with the companion local PWA).
 
-## The twelve skills
+## The fourteen skills
 
 | command | role | what it does |
 | --- | --- | --- |
 | `/x-voice` | Voice Setup | Builds or updates `voice.md` from five of your own posts, initializes `$X_STATE`, and verifies Python tools work. |
+| `/x-coach` | Growth Sprint Coach | Runs a 4-phase, 26-sprint 2027 roadmap (0→10K) with S-curve pacing, phase gates, daily 30–45m checklists, and starter niche presets (`quant-ai-cs-math`). |
+| `/x-clean` | Follow Cleaner | Hybrid ToS-safe follow audit (`following.js` + pasted Following batches), 4-bucket triage, protected whitelist, safe daily batch cap (30/day), and VIP promotion to `plan.md`. |
 | `/x-post` | Post Writer | One idea into a single post. Three scored hooks from [21 formulas](skills/x-post/references/hooks.json), weighted count, humanized. |
 | `/x-thread` | Thread Builder | Decides single post vs long post vs thread first, scores post 1, cuts to X's weighted limit, and lints breaks and links. |
 | `/x-comment` | Comment Drafter | Replies or quotes on other people's posts across nine reply types, individually or in daily engagement batches. |
@@ -89,7 +93,25 @@ Your four personal files live directly inside `$X_STATE/`: `voice.md`,
 | `/x-dm` | DM Handler | Drafts warm first messages plus +4/+10 day follow-ups, and triages pasted DM inboxes and message requests. |
 | `/x-audit` | Account Audit | Reads your X analytics CSV export and ranks posts by engagement, replies, and shares per impression — with sample size `n` on every claim. |
 
-All twelve skills include explicit negative triggers so they activate cleanly
+## Companion Local PWA (powered by `agy` CLI)
+
+Run the zero-dependency local web app (installable PWA on desktop or phone over
+Tailscale/LAN) with a single command:
+
+```bash
+# Localhost only (no PIN required)
+python3 app/server.py
+
+# Phone access over Tailscale / LAN (auto-generates PIN + token)
+python3 app/server.py --bind tailscale
+```
+
+The PWA provides five views backed by headless `agy -p` (`--output-format json --json-schema`
+and `--output-format stream-json` SSE) plus instant offline execution of all 11
+Python tools: **Today**, **Sprint Coach** (with streaming Coach Chat), **Studio**
+(live lint + X Composer intent), **Follow Cleaner**, and **Voice & Audit**.
+
+All fourteen skills include explicit negative triggers so they activate cleanly
 for X tasks without colliding with each other or firing during unrelated coding
 sessions.
 

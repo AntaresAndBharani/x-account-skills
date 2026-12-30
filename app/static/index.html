@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f14">
+  <title>X Account Growth Coach</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="auth-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <div class="modal-card">
+      <h2 id="auth-title">Unlock X Growth Coach</h2>
+      <p class="muted">Remote access is enabled. Enter the PIN or token printed by <code>app/server.py</code>.</p>
+      <form id="auth-form">
+        <input id="auth-pin-input" type="password" inputmode="numeric" placeholder="PIN or token" autocomplete="one-time-code" required>
+        <button type="submit" class="btn primary">Unlock</button>
+      </form>
+      <p id="auth-error" class="error-text hidden"></p>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/icon.svg" alt="X Coach" width="32" height="32">
+        <div>
+          <div class="brand-title">X Growth Coach</div>
+          <div class="brand-sub">0 &rarr; 10K &middot; 2027</div>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Primary navigation">
+        <button class="nav-btn active" data-tab="today">Today</button>
+        <button class="nav-btn" data-tab="sprint">Sprint Coach</button>
+        <button class="nav-btn" data-tab="studio">Studio</button>
+        <button class="nav-btn" data-tab="cleaner">Follow Cleaner</button>
+        <button class="nav-btn" data-tab="settings">Voice &amp; Audit</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="agy-status-pill" class="status-pill">Checking agy...</div>
+        <button id="logout-btn" class="btn ghost small hidden">Lock</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- TAB 1: TODAY -->
+      <section id="tab-today" class="tab-panel active">
+        <header class="page-header">
+          <div>
+            <h1 id="today-title">Today</h1>
+            <p id="today-subtitle" class="muted">Loading sprint status...</p>
+          </div>
+          <div class="pill-row">
+            <span id="streak-badge" class="badge accent">0d streak</span>
+            <span id="pace-badge" class="badge">ON_TRACK</span>
+          </div>
+        </header>
+
+        <div class="grid stats-grid">
+          <div class="card stat-card">
+            <div class="stat-label">Followers</div>
+            <div id="stat-followers" class="stat-value">0</div>
+            <div id="stat-goal" class="stat-sub">/ 10,000 goal</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">Sprint Target</div>
+            <div id="stat-expected" class="stat-value">0</div>
+            <div id="stat-delta" class="stat-sub">+0 vs target</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">Required / wk</div>
+            <div id="stat-req-wk" class="stat-value">0</div>
+            <div id="stat-weeks-left" class="stat-sub">52 weeks left</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">Safe Unfollow Cap</div>
+            <div id="stat-clean-rem" class="stat-value">30</div>
+            <div id="stat-clean-sub" class="stat-sub">remaining today</div>
+          </div>
+        </div>
+
+        <div class="grid two-col">
+          <div class="card">
+            <div class="card-head">
+              <h2>Daily Execution (30&ndash;45m)</h2>
+              <span id="today-progress" class="muted">0/0 done</span>
+            </div>
+            <ul id="today-tasks" class="checklist"></ul>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>0 &rarr; 10K S-Curve Pace</h2>
+              <span id="progress-pct" class="muted">0%</span>
+            </div>
+            <div id="scurve-chart" class="chart-box"></div>
+            <form id="follower-form" class="inline-form">
+              <input id="input-followers" type="number" min="0" placeholder="Followers" required>
+              <input id="input-following" type="number" min="0" placeholder="Following (opt)">
+              <button type="submit" class="btn primary">Log Snapshot</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: SPRINT COACH -->
+      <section id="tab-sprint" class="tab-panel">
+        <header class="page-header">
+          <div>
+            <h1>Sprint Coach</h1>
+            <p class="muted">4 compounding phases &middot; 26 two-week sprints &middot; explicit phase gates</p>
+          </div>
+          <div class="btn-row">
+            <button id="btn-gen-plan" class="btn secondary">Generate Sprint Plan (agy)</button>
+            <button id="btn-gen-retro" class="btn secondary">Run Sprint Retro (agy)</button>
+            <button id="btn-advance-sprint" class="btn primary">Advance Sprint</button>
+          </div>
+        </header>
+
+        <div class="grid two-col">
+          <div class="card">
+            <div class="card-head">
+              <h2 id="sprint-active-title">Active Sprint</h2>
+              <span id="sprint-dates" class="muted"></span>
+            </div>
+            <p id="sprint-phase-summary" class="muted"></p>
+            <h3>Phase Gates</h3>
+            <ul id="phase-gates" class="checklist"></ul>
+            <div id="sprint-docs" class="sprint-docs">
+              <h3>Sprint Plan</h3>
+              <pre id="sprint-plan-md" class="md-preview">No sprint plan generated yet.</pre>
+              <h3>Sprint Retro</h3>
+              <pre id="sprint-retro-md" class="md-preview">No sprint retro logged yet.</pre>
+            </div>
+          </div>
+
+          <div class="card chat-card">
+            <div class="card-head">
+              <h2>Coach Chat (<code>agy</code> streaming)</h2>
+              <span class="muted">Uses voice.md &amp; sprint.md</span>
+            </div>
+            <div id="chat-log" class="chat-log"></div>
+            <form id="chat-form" class="chat-form">
+              <textarea id="chat-input" rows="2" placeholder="Ask your coach about today's post, replies, or sprint pace..."></textarea>
+              <button type="submit" class="btn primary">Send</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>26-Sprint 2027 Roadmap</h2>
+          <div id="roadmap-grid" class="roadmap-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: STUDIO -->
+      <section id="tab-studio" class="tab-panel">
+        <header class="page-header">
+          <div>
+            <h1>Studio</h1>
+            <p class="muted">Draft with <code>agy</code>, lint offline instantly, copy &amp; publish manually on X</p>
+          </div>
+          <label class="toggle-label">
+            <input id="studio-premium" type="checkbox" checked>
+            X Premium
+          </label>
+        </header>
+
+        <div class="grid two-col">
+          <div class="card">
+            <div class="btn-row mode-row">
+              <select id="studio-mode">
+                <option value="post">/x-post (Single Post)</option>
+                <option value="thread">/x-thread (Thread)</option>
+                <option value="comment">/x-comment (Reply/Quote)</option>
+                <option value="reply">/x-reply (Answer Comment)</option>
+                <option value="repurpose">/x-repurpose (3 Posts)</option>
+              </select>
+              <input id="studio-topic" type="text" placeholder="Topic / angle label (optional)">
+            </div>
+            <textarea id="studio-brief" rows="3" placeholder="Idea, source note, or tweet you are replying to..."></textarea>
+            <div class="btn-row">
+              <button id="btn-studio-generate" class="btn primary">Draft with agy</button>
+              <button id="btn-studio-humanize" class="btn secondary">Apply Humanizer</button>
+            </div>
+            <hr class="divider">
+            <label for="studio-editor" class="field-label">Draft Editor (live X-weighted count &amp; lint)</label>
+            <textarea id="studio-editor" rows="8" placeholder="Write or generate your X post here..."></textarea>
+            <div class="btn-row">
+              <button id="btn-studio-copy" class="btn secondary">Copy</button>
+              <button id="btn-studio-open-x" class="btn secondary">Open in X Composer</button>
+              <button id="btn-studio-save" class="btn primary">Save Draft</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Live Offline Lints</h2>
+            <div class="meter-row">
+              <span id="lint-count-label">0 / 280 weighted chars</span>
+              <span id="lint-fits-badge" class="badge">PASS</span>
+            </div>
+            <div class="meter"><div id="lint-count-bar" class="meter-fill"></div></div>
+            <p id="lint-fold-note" class="muted small-text"></p>
+
+            <div class="lint-metrics">
+              <div class="mini-stat">
+                <div class="stat-label">Hook Score</div>
+                <div id="lint-hook-score" class="mini-value">&mdash;</div>
+                <div id="lint-hook-formula" class="stat-sub"></div>
+              </div>
+              <div class="mini-stat">
+                <div class="stat-label">Human Score</div>
+                <div id="lint-human-score" class="mini-value">&mdash;</div>
+                <div id="lint-human-verdict" class="stat-sub"></div>
+              </div>
+            </div>
+            <div id="lint-flags" class="flags-box"></div>
+            <div id="lint-thread-preview" class="thread-preview hidden"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Saved Draft Queue</h2>
+          <div id="drafts-list" class="stack-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: FOLLOW CLEANER -->
+      <section id="tab-cleaner" class="tab-panel">
+        <header class="page-header">
+          <div>
+            <h1>Follow Cleaner</h1>
+            <p class="muted">ToS-safe hybrid import &middot; 4 buckets &middot; protected whitelist &middot; daily manual batch cap</p>
+          </div>
+          <div class="btn-row">
+            <button id="btn-clean-offline" class="btn secondary">Offline Quick Score</button>
+            <button id="btn-clean-ai" class="btn secondary">AI Classify (agy)</button>
+            <button id="btn-clean-promote" class="btn primary">Promote VIPs &rarr; plan.md</button>
+          </div>
+        </header>
+
+        <div class="grid two-col">
+          <div class="card">
+            <h2>1. Import X Data Archive (<code>following.js</code>)</h2>
+            <p class="muted small-text">Upload or paste <code>data/following.js</code> from X Settings &rarr; Download archive.</p>
+            <input id="archive-file-input" type="file" accept=".js,.json,.txt">
+            <button id="btn-import-archive" class="btn secondary">Import Archive</button>
+          </div>
+          <div class="card">
+            <h2>2. Paste Following Page Batch</h2>
+            <p class="muted small-text">Paste copy-selected blocks from <code>x.com/you/following</code> (Name, @handle, bio) or CSV/TSV.</p>
+            <textarea id="paste-import-text" rows="3" placeholder="Jane Quant&#10;@janequant&#10;Following&#10;Applied math and ML for systematic trading."></textarea>
+            <button id="btn-import-paste" class="btn primary">Import Batch</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Today's Safe Manual Batch</h2>
+            <span id="cleaner-cap-label" class="badge accent">0 / 30 done</span>
+          </div>
+          <div id="cleaner-batch" class="stack-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>All Tracked Follows</h2>
+            <div class="btn-row">
+              <select id="cleaner-bucket-filter">
+                <option value="ALL">All Buckets</option>
+                <option value="VIP_ENGAGE">VIP_ENGAGE</option>
+                <option value="KEEP">KEEP</option>
+                <option value="MUTE">MUTE</option>
+                <option value="UNFOLLOW">UNFOLLOW</option>
+                <option value="UNCLASSIFIED">UNCLASSIFIED</option>
+              </select>
+              <input id="cleaner-search" type="search" placeholder="Search handle or bio...">
+            </div>
+          </div>
+          <div id="cleaner-counts" class="pill-row"></div>
+          <div id="cleaner-list" class="stack-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: VOICE, AUDIT & SETTINGS -->
+      <section id="tab-settings" class="tab-panel">
+        <header class="page-header">
+          <div>
+            <h1>Voice, Audit &amp; Settings</h1>
+            <p class="muted">Shared <code>$X_STATE/*.md</code> contract, X Analytics CSV audit, and <code>agy</code> controls</p>
+          </div>
+          <button id="btn-apply-preset" class="btn primary">Load quant-ai-cs-math Preset</button>
+        </header>
+
+        <div class="grid two-col">
+          <div class="card">
+            <div class="card-head">
+              <h2>State Files (<code>$X_STATE</code>)</h2>
+              <select id="state-file-select">
+                <option value="voice.md">voice.md</option>
+                <option value="plan.md">plan.md</option>
+                <option value="sprint.md">sprint.md</option>
+                <option value="cleaner.md">cleaner.md</option>
+                <option value="log.md">log.md</option>
+                <option value="swipe.md">swipe.md</option>
+              </select>
+            </div>
+            <textarea id="state-file-editor" rows="12"></textarea>
+            <div class="btn-row">
+              <button id="btn-save-state-file" class="btn primary">Save File</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>X Analytics CSV Audit (<code>/x-audit</code>)</h2>
+            <p class="muted small-text">Export from <code>x.com/i/account_analytics</code> (X Premium) and upload below.</p>
+            <input id="audit-file-input" type="file" accept=".csv,.txt">
+            <button id="btn-upload-audit" class="btn secondary">Run Audit</button>
+            <div id="audit-report-box" class="audit-box">No audit uploaded yet.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Settings</h2>
+          <form id="settings-form" class="grid two-col">
+            <label>
+              <span class="field-label">Target Followers</span>
+              <input id="set-target-followers" type="number" min="100" value="10000">
+            </label>
+            <label>
+              <span class="field-label">Daily Safe Unfollow Cap</span>
+              <input id="set-daily-cap" type="number" min="1" max="100" value="30">
+            </label>
+            <label>
+              <span class="field-label">agy Model Override (blank = default)</span>
+              <input id="set-agy-model" type="text" placeholder="Use default agy model">
+            </label>
+            <label>
+              <span class="field-label">agy Effort (blank = default)</span>
+              <input id="set-agy-effort" type="text" placeholder="low | medium | high">
+            </label>
+            <label>
+              <span class="field-label">Bulk Follow-Triage Effort</span>
+              <select id="set-triage-effort">
+                <option value="low">low (fast)</option>
+                <option value="medium">medium</option>
+                <option value="high">high</option>
+                <option value="">default</option>
+              </select>
+            </label>
+            <div class="align-end">
+              <button type="submit" class="btn primary">Save Settings</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

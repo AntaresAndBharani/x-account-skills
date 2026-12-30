@@ -1,0 +1,49 @@
+{
+  "version": "1.0.0",
+  "default_daily_cap": 30,
+  "max_daily_cap_warning": 50,
+  "buckets": [
+    {
+      "id": "VIP_ENGAGE",
+      "label": "VIP Engage",
+      "min_score": 85,
+      "max_score": 100,
+      "action": "keep",
+      "promote_to_plan": true,
+      "description": "High-signal niche leaders, active peers, and potential collaborators worth replying to regularly."
+    },
+    {
+      "id": "KEEP",
+      "label": "Keep",
+      "min_score": 55,
+      "max_score": 84,
+      "action": "keep",
+      "promote_to_plan": false,
+      "description": "Relevant to the positioning spine in voice.md or genuinely valuable signal worth keeping in the timeline."
+    },
+    {
+      "id": "MUTE",
+      "label": "Mute",
+      "min_score": 30,
+      "max_score": 54,
+      "action": "mute",
+      "promote_to_plan": false,
+      "description": "Borderline, noisy, or off-topic right now; mute to protect timeline focus without burning a bridge."
+    },
+    {
+      "id": "UNFOLLOW",
+      "label": "Unfollow",
+      "min_score": 0,
+      "max_score": 29,
+      "action": "unfollow",
+      "promote_to_plan": false,
+      "description": "Low signal, off-niche, spam, engagement bait, or stale accounts dragging down feed quality and positioning."
+    }
+  ],
+  "safety_guidelines": [
+    "Never automate unfollowing, muting, or following on X via browser automation, scraping, or unauthorized scripts.",
+    "Cap manual unfollow sessions at 25-40 accounts per day (default 30) to stay well within natural human behavior.",
+    "Always honor the protected whitelist so friends, family, colleagues, and core peers are never suggested for removal.",
+    "Prefer X's official Data Archive (following.js) and copy-pasted Following page batches over any login or scraping workflow."
+  ]
+}

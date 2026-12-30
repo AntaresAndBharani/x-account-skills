@@ -54,6 +54,8 @@ EXPECTED_SKILLS = [
     "x-repurpose",
     "x-dm",
     "x-audit",
+    "x-clean",
+    "x-coach",
 ]
 
 KEBAB_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -249,8 +251,8 @@ def validate_skills(errors: list):
 
 def validate_scripts_and_references(errors: list):
     scripts = sorted((ROOT / "skills").glob("*/scripts/*.py"))
-    if len(scripts) != 9:
-        errors.append(f"Expected 9 Python scripts under skills/*/scripts/, found {len(scripts)}")
+    if len(scripts) != 11:
+        errors.append(f"Expected 11 Python scripts under skills/*/scripts/, found {len(scripts)}")
 
     for script in scripts:
         rel = script.relative_to(ROOT)
@@ -293,6 +295,22 @@ def validate_scripts_and_references(errors: list):
     if len(items) != 12 or total != 100:
         errors.append(f"rubric.json expected 12 items totaling 100 pts, got {len(items)} totaling {total}")
 
+    clean_rubric = json.loads((ROOT / "skills" / "x-clean" / "references" / "rubric.json").read_text(encoding="utf-8"))
+    bucket_ids = {b.get("id") for b in clean_rubric.get("buckets", [])}
+    if bucket_ids != {"VIP_ENGAGE", "KEEP", "MUTE", "UNFOLLOW"}:
+        errors.append(f"x-clean rubric.json unexpected buckets: {sorted(bucket_ids)}")
+
+    roadmap = json.loads((ROOT / "skills" / "x-coach" / "references" / "roadmap.json").read_text(encoding="utf-8"))
+    if roadmap.get("total_sprints") != 26 or len(roadmap.get("phases", [])) != 4:
+        errors.append("x-coach roadmap.json must define 4 phases and 26 total_sprints")
+
+    preset = json.loads(
+        (ROOT / "skills" / "x-coach" / "references" / "presets" / "quant-ai-cs-math.json").read_text(encoding="utf-8")
+    )
+    for key in ("id", "name", "voice_md", "vip_keywords", "keep_keywords", "noise_keywords"):
+        if not preset.get(key):
+            errors.append(f"quant-ai-cs-math.json missing required key: {key}")
+
 
 def validate_no_claude_leaks(errors: list):
     leak_re = re.compile(r"~/\.claude|\.claude-plugin|\.claude/skills")
@@ -326,7 +344,7 @@ def main():
         sys.exit(1)
     print(
         f"VALIDATION PASSED: plugin.json, rules/, {len(EXPECTED_SKILLS)} skills, "
-        "9 executable scripts, 3 reference datasets, zero Claude path leaks."
+        "11 executable scripts, 6 reference datasets, zero Claude path leaks."
     )
 
 

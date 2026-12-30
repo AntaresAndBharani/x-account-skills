@@ -1,0 +1,51 @@
+{
+  "id": "quant-ai-cs-math",
+  "name": "Quant / Applied-AI / CS & Math",
+  "description": "Unified positioning spine: AI, Computer Science & Math applied to trading and markets (English, X Premium).",
+  "language": "en",
+  "premium": true,
+  "positioning_spine": "AI, CS & Math applied to trading and markets",
+  "voice_md": "# voice.md\n\n> Starter preset: `quant-ai-cs-math`. Replace every `{{...}}` placeholder with your real details, numbers, and five of your own posts before relying on drafts.\n\n---\n\n## Who I am\n\n- **Name and handle:** {{your name}} (@{{your handle}})\n- **What I do, in one sentence:** I break down AI, computer science, and math applied to trading and markets — from first principles to working code.\n- **Who I am writing for:** Quantitative builders, ML engineers, CS-minded traders, and curious devs who want rigorous intuition without hype or get-rich-quick noise.\n- **What I sell, if anything:** Nothing yet (building trust, open-source artifacts, and a high-signal network toward 10K by end of 2027).\n\n## What I sound like on X\n\n- **Five of my own posts that sound most like me:** (paste them here so `/x-voice` can calibrate cadence and vocabulary)\n- **Capitalisation:** normal\n- **Words I actually use:** edge, variance, baseline, out-of-sample, latency, leakage, distribution, mechanism, intuition\n- **Words I would never use:** game-changer, delve, unlock, alpha leak, guaranteed, moon, 100x, hustle, grindset\n- **Line length:** short stacked lines mixed with crisp one-line takeaways\n- **Do I swear:** no\n- **Emoji:** one, rarely (usually none)\n- **Threads or long posts:** both — X Premium long posts for deep essays, threads for step-by-step code/math walkthroughs\n\n## My positions\n\n1. Most trading ML failures are data-leakage and evaluation bugs, not weak model architectures.\n2. Knowing probability, linear algebra, and systems fundamentals compounds longer than chasing this week's paper hype.\n3. Backtests are hypotheses to falsify, not trophies to screenshot.\n4. Simple baselines shipped cleanly beat complex ensembles nobody can debug at 3am.\n5. Code, charts, and worked math examples earn trust faster than abstract opinions.\n\n## My niche\n\n- **Accounts I read every day:** (seed via `/x-clean` `VIP_ENGAGE` promotion)\n- **Accounts about my size I would like as peers:**\n- **Accounts that could buy from me:**\n\n## Off limits\n\n- **Topics I do not post about:** partisan politics, culture-war ragebait, celebrity gossip, unverified crypto token pumps\n- **Clients, numbers or names I cannot share publicly:** employer proprietary strategies, live private PnL, NDAs\n- **Claims I am not allowed to make:** financial advice, guaranteed returns, fabricated Sharpe ratios or backtest metrics\n\n## Proof I can use\n\nReal numbers, outcomes, repos, and benchmarks I am happy to put my name on. Missing figures always stay `{{your number}}`.\n\n- {{your number}} — add a real backtest lesson, benchmark, or repo result\n- {{your number}} — add a real bug/latency/cost reduction you measured\n- {{your number}} — add a real study/project milestone\n",
+  "content_pillars": [
+    {
+      "name": "Applied AI & ML for Markets",
+      "share_pct": 40,
+      "angles": ["leakage & CV pitfalls", "LLM/agent engineering benchmarks", "feature engineering reality checks", "model failures vs baselines"]
+    },
+    {
+      "name": "Systematic Trading & Market Structure",
+      "share_pct": 35,
+      "angles": ["execution & slippage math", "regime shifts", "risk sizing & ruin probability", "backtest falsification"]
+    },
+    {
+      "name": "CS & Math First Principles",
+      "share_pct": 25,
+      "angles": ["stochastic processes intuition", "linear algebra & optimization", "systems performance / Rust / Python", "paper-to-code walkthroughs"]
+    }
+  ],
+  "vip_keywords": [
+    "quant", "quantitative", "market microstructure", "stochastic", "algorithmic trading",
+    "systematic trading", "statistical arbitrage", "options pricing", "volatility",
+    "ml research", "deep learning", "reinforcement learning", "inference", "cuda",
+    "applied math", "probability", "econometrics", "order book", "hft", "backtest"
+  ],
+  "keep_keywords": [
+    "ai", "ml", "llm", "machine learning", "neural", "transformer", "python", "rust",
+    "c++", "systems", "algorithms", "computer science", "math", "mathematics",
+    "statistics", "bayes", "optimization", "trading", "markets", "derivatives",
+    "macro", "equities", "futures", "researcher", "phd", "engineer", "builder",
+    "open source", "arxiv", "paper", "data science", "gpu", "kernels", "distributed"
+  ],
+  "noise_keywords": [
+    "giveaway", "airdrop", "100x", "free signals", "telegram", "whatsapp",
+    "vip signals", "pump", "memecoin", "degen", "promo", "dm for collab",
+    "follow4follow", "f4f", "dropshipping", "affiliate", "onlyfans", "nsfw",
+    "parody", "gossip", "politics", "maga", "crypto scam", "nft drop", "guaranteed profit"
+  ],
+  "example_sprint_themes": [
+    "Sprint 1: Profile & Feed Reset — clean noisy follows, publish 'why follow me' pinned post",
+    "Sprint 2: Backtest Lies — 5 subtle leakage & overfitting traps with real examples",
+    "Sprint 3: Probability Intuition — Kelly criterion, ruin risk, and variance drag explained cleanly",
+    "Sprint 4: Systems & Speed — Python vs vectorized NumPy vs Rust in real research pipelines"
+  ]
+}

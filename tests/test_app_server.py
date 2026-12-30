@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""
+test_app_server.py - zero-dependency integration tests for app/server.py,
+security middleware (PIN/token auth, CSRF, path traversal), offline studio
+lints, audit upload, follow cleaner routes, and mocked `agy` CLI JSON/SSE flows.
+"""
+
+import json
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from app import agy_client, server  # noqa: E402
+
+
+def _http_req(
+    base_url: str,
+    path: str,
+    *,
+    method: str = "GET",
+    body: dict | None = None,
+    headers: dict[str, str] | None = None,
+):
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req_headers = {"Content-Type": "application/json"}
+    if headers:
+        req_headers.update(headers)
+    req = urllib.request.Request(f"{base_url}{path}", data=data, headers=req_headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = resp.read().decode("utf-8")
+            return resp.status, dict(resp.headers), raw
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8")
+        return err.code, dict(err.headers), raw
+
+
+class TestAppServer(unittest.TestCase):
+    def _start_server(self, state_dir: Path, *, require_auth: bool = False, auth_pin: str = "654321"):
+        srv = server.CoachServer(
+            ("127.0.0.1", 0),
+            state_dir,
+            require_auth=require_auth,
+            auth_pin=auth_pin,
+            auth_token="test-token-abc",
+        )
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        port = srv.server_address[1]
+        return srv, t, f"http://127.0.0.1:{port}"
+
+    def test_end_to_end_offline_endpoints_and_security(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            srv, _thread, base = self._start_server(state_dir, require_auth=False)
+            try:
+                # Static PWA shell served
+                st, _, html = _http_req(base, "/")
+                self.assertEqual(st, 200)
+                self.assertIn("X Growth Coach", html)
+
+                # Health + dashboard
+                st, _, raw = _http_req(base, "/api/health")
+                self.assertEqual(st, 200)
+                self.assertTrue(json.loads(raw)["ok"])
+
+                st, _, raw = _http_req(base, "/api/dashboard")
+                self.assertEqual(st, 200)
+                dash = json.loads(raw)
+                self.assertEqual(len(dash["sprints"]), 26)
+
+                # Studio lint offline
+                st, _, raw = _http_req(
+                    base,
+                    "/api/studio/lint",
+                    method="POST",
+                    body={
+                        "text": "Nobody tells you most backtests fail from data leakage — not weak models.",
+                        "mode": "post",
+                        "premium": True,
+                    },
+                )
+                self.assertEqual(st, 200)
+                lint = json.loads(raw)
+                self.assertEqual(lint["hook"]["formula"], "Nobody Tells You")
+                self.assertNotIn("—", lint["humanized"]["text"])
+
+                # Save draft & mark posted -> appends to log.md
+                st, _, raw = _http_req(
+                    base,
+                    "/api/drafts",
+                    method="POST",
+                    body={"content": "Simple baselines shipped cleanly beat fragile ensembles.", "mode": "post", "topic": "ml"},
+                )
+                self.assertEqual(st, 201)
+                draft_id = json.loads(raw)["draft"]["id"]
+
+                st, _, _ = _http_req(base, f"/api/drafts/{draft_id}/posted", method="POST", body={})
+                self.assertEqual(st, 200)
+                self.assertIn("Simple baselines", (state_dir / "log.md").read_text(encoding="utf-8"))
+
+                # Cleaner paste + offline heuristic
+                st, _, raw = _http_req(
+                    base,
+                    "/api/cleaner/import-paste",
+                    method="POST",
+                    body={"content": "Alice\n@alice_quant\nFollowing\nQuantitative trading, stochastic calculus, ML.\n"},
+                )
+                self.assertEqual(st, 200)
+                self.assertEqual(json.loads(raw)["inserted"], 1)
+
+                st, _, raw = _http_req(base, "/api/cleaner/classify", method="POST", body={"mode": "offline"})
+                self.assertEqual(st, 200)
+                self.assertEqual(json.loads(raw)["scored"], 1)
+
+                # Path traversal blocked on state files
+                st, _, _ = _http_req(base, "/api/state/file?name=../plugin.json")
+                self.assertEqual(st, 400)
+
+                # CSRF origin mismatch rejected
+                st, _, _ = _http_req(
+                    base,
+                    "/api/followers",
+                    method="POST",
+                    body={"followers": 200},
+                    headers={"Origin": "https://evil.example.com"},
+                )
+                self.assertEqual(st, 403)
+
+                # Valid audit CSV upload
+                csv_text = "\n".join([
+                    "Date,Post text,Post link,Impressions,Likes,Engagements,Replies,Reposts,Bookmarks,Shares,New follows",
+                    '2026-09-01,"I lost 12% on one leakage bug.",https://x.com/me/status/1,1000,50,80,12,8,6,4,3',
+                    '2026-09-02,"Read this https://t.co/x",https://x.com/me/status/2,1000,5,8,1,0,0,0,0',
+                ])
+                st, _, raw = _http_req(
+                    base, "/api/audit/upload", method="POST", body={"filename": "test.csv", "content": csv_text}
+                )
+                self.assertEqual(st, 200)
+                self.assertEqual(json.loads(raw)["report"]["posts"], 2)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+    def test_remote_auth_and_mocked_agy_json_and_sse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            srv, _thread, base = self._start_server(state_dir, require_auth=True, auth_pin="246810")
+            try:
+                # Unauthenticated call blocked
+                st, _, _ = _http_req(base, "/api/dashboard")
+                self.assertEqual(st, 401)
+
+                # Wrong PIN rejected
+                st, _, _ = _http_req(base, "/api/auth/login", method="POST", body={"pin": "000000"})
+                self.assertEqual(st, 401)
+
+                # Correct PIN grants session cookie
+                st, hdrs, _ = _http_req(base, "/api/auth/login", method="POST", body={"pin": "246810"})
+                self.assertEqual(st, 200)
+                cookie = hdrs.get("Set-Cookie", "").split(";", 1)[0]
+                self.assertTrue(cookie.startswith("x_coach_session="))
+
+                auth_hdrs = {"Cookie": cookie}
+                st, _, _ = _http_req(base, "/api/dashboard", headers=auth_hdrs)
+                self.assertEqual(st, 200)
+
+                # Seed one account for mocked AI classification
+                _http_req(
+                    base,
+                    "/api/cleaner/import-paste",
+                    method="POST",
+                    body={"content": "Bob\n@bob_math\nFollowing\nApplied math and probability.\n"},
+                    headers=auth_hdrs,
+                )
+                bob_id = json.loads(
+                    _http_req(base, "/api/cleaner/accounts", headers=auth_hdrs)[2]
+                )["accounts"][0]["id"]
+
+                with mock.patch.object(
+                    agy_client,
+                    "run_structured",
+                    return_value={
+                        "classifications": [
+                            {"id": bob_id, "bucket": "VIP_ENGAGE", "score": 92, "rationale": "Strong math fit"}
+                        ]
+                    },
+                ):
+                    st, _, raw = _http_req(
+                        base,
+                        "/api/cleaner/classify",
+                        method="POST",
+                        body={"mode": "ai", "limit": 10},
+                        headers=auth_hdrs,
+                    )
+                    self.assertEqual(st, 200)
+                    self.assertEqual(json.loads(raw)["applied"], 1)
+
+                # Mocked SSE streaming for Coach Chat
+                def fake_stream(*_args, **_kwargs):
+                    yield {"type": "delta", "text": "Focus "}
+                    yield {"type": "delta", "text": "on replies."}
+                    yield {"type": "done", "text": "Focus on replies."}
+
+                with mock.patch.object(agy_client, "stream_prompt", side_effect=fake_stream):
+                    st, _, raw = _http_req(
+                        base,
+                        "/api/coach/chat",
+                        method="POST",
+                        body={"message": "What should I do today?"},
+                        headers=auth_hdrs,
+                    )
+                    self.assertEqual(st, 200)
+                    self.assertIn("event: delta", raw)
+                    self.assertIn("Focus ", raw)
+                    self.assertIn("event: done", raw)
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+    def test_agy_stream_parser_and_missing_binary_error(self):
+        ev = agy_client.parse_stream_event_line('{"event":"ACTIVE","step":{"text_delta":"hello"}}')
+        self.assertEqual(ev, {"type": "delta", "text": "hello"})
+
+        ev_done = agy_client.parse_stream_event_line('{"event":"result","result":"final text"}')
+        self.assertEqual(ev_done, {"type": "done", "text": "final text"})
+
+        with mock.patch.object(agy_client, "find_agy_binary", return_value=None):
+            health = agy_client.check_health()
+            self.assertFalse(health["available"])
+            with self.assertRaises(agy_client.AgyError):
+                agy_client.run_structured("hi", agy_client.SPRINT_TEXT_SCHEMA)
+
+
+if __name__ == "__main__":
+    unittest.main()

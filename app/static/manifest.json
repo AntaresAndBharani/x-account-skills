@@ -1,0 +1,17 @@
+{
+  "name": "X Account Growth Coach",
+  "short_name": "X Coach",
+  "description": "Local-first 0->10K sprint coach, writing studio, and ToS-safe follow cleaner powered by agy CLI.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0f14",
+  "theme_color": "#0b0f14",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

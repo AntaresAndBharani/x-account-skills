@@ -14,12 +14,15 @@ Resolve the user's X state directory (`$X_STATE`) in this order:
 1. `./.x-account/` in the active workspace root, if that directory exists.
 2. Otherwise, `~/.gemini/config/x/` (create it when writing the first file).
 
-All four state files live directly at `$X_STATE/`:
+All shared state files live directly at `$X_STATE/`:
 
 - `$X_STATE/voice.md` — voice profile, positions, niche accounts, off-limits topics, and verified proof.
-- `$X_STATE/plan.md` — current weekly content plan and engagement list.
+- `$X_STATE/plan.md` — current weekly content plan and engagement list (including synced `VIP_ENGAGE` roster).
 - `$X_STATE/log.md` — running log of approved posts, threads, and engagement replies.
 - `$X_STATE/swipe.md` — niche outlier swipe file produced by `/x-viral`.
+- `$X_STATE/sprint.md` — active 2-week sprint, phase gates, daily checklist, and pace summary from `/x-coach`.
+- `$X_STATE/cleaner.md` — follow-cleaner inventory summary and `VIP_ENGAGE` roster from `/x-clean`.
+- `$X_STATE/coach.db` — SQLite index shared by `/x-clean`, `/x-coach`, and the local companion PWA (`app/server.py`).
 
 ## 2. Voice first
 
@@ -29,14 +32,15 @@ All four state files live directly at `$X_STATE/`:
 
 ## 3. Human posts only (never automate X actions)
 
-- Never post, reply, quote, like, repost, follow, or send DMs on X via any API, CLI, or browser automation.
-- Every writing skill ends with a copy-ready fenced block and waits for the user to post manually.
-- Only append to `$X_STATE/log.md` after the user confirms (`yes` or equivalent).
+- Never post, reply, quote, like, repost, follow, unfollow, mute, or send DMs on X via any API, CLI, or browser automation.
+- Every writing skill ends with a copy-ready fenced block (or official `x.com/intent/*` Web Intent link) and waits for the user to act manually.
+- Only append to `$X_STATE/log.md` or mark accounts unfollowed after the user confirms (`yes` or equivalent).
 
 ## 4. Read-only research (never scrape X)
 
-- Never crawl or scrape X timelines, search results, follower lists, or reply trees.
+- Never crawl or scrape X timelines, search results, follower/following lists, or reply trees.
 - Never log into X on the user's behalf or ask for X passwords or session cookies.
+- For `/x-clean`, ingest only X's official Data Archive (`following.js`) or user-pasted Following page batches, and honor protected whitelists and safe daily caps (default 30/day).
 - For `/x-viral`, fetch only user-selected post URLs through X's documented oEmbed endpoint (`scripts/pull.py`), at human-safe rate limits.
 
 ## 5. Never fabricate proof

@@ -1,0 +1,212 @@
+{
+  "version": "1.0.0",
+  "sprint_length_days": 14,
+  "total_sprints": 26,
+  "default_start_followers": 100,
+  "default_target_followers": 10000,
+  "daily_time_budget_minutes": 40,
+  "phases": [
+    {
+      "phase": 0,
+      "slug": "reset-cleanup",
+      "name": "Reset & Cleanup",
+      "sprint_start": 1,
+      "sprint_end": 1,
+      "target_followers": 200,
+      "summary": "Lock positioning, score profile >= 85/100, publish a signature pinned post, start cleaning noisy follows, and seed 15+ VIP_ENGAGE accounts.",
+      "weekly_cadence": "5 sharp posts, 15 min/day follow cleanup, 10 thoughtful replies/day, profile & voice overhaul.",
+      "gates": [
+        {
+          "key": "p0_voice_locked",
+          "label": "Lock voice.md with positioning spine, 3+ positions, and off-limits"
+        },
+        {
+          "key": "p0_profile_85",
+          "label": "Score profile >= 85/100 using /x-profile rubric and update bio + header"
+        },
+        {
+          "key": "p0_pinned_post",
+          "label": "Publish a signature pinned post explaining why to follow"
+        },
+        {
+          "key": "p0_vip_seeded",
+          "label": "Classify follows via /x-clean and promote >= 15 VIP_ENGAGE accounts to plan.md"
+        },
+        {
+          "key": "p0_cleanup_started",
+          "label": "Complete at least 3 daily safe follow-cleanup batches (90+ noisy follows removed)"
+        }
+      ],
+      "daily_tasks": [
+        {
+          "key": "cleanup_batch",
+          "label": "Manual follow-cleaner batch (up to daily cap)",
+          "minutes": 10,
+          "category": "clean"
+        },
+        {
+          "key": "reply_block",
+          "label": "Write 10 high-signal replies on VIP_ENGAGE accounts",
+          "minutes": 15,
+          "category": "engage"
+        },
+        {
+          "key": "daily_post",
+          "label": "Draft, humanize, and publish 1 sharp post",
+          "minutes": 15,
+          "category": "publish"
+        }
+      ]
+    },
+    {
+      "phase": 1,
+      "slug": "reply-engine",
+      "name": "Zero-to-Traction Reply Engine",
+      "sprint_start": 2,
+      "sprint_end": 10,
+      "target_followers": 1000,
+      "summary": "Build initial traction via reply-first engagement on VIP_ENGAGE accounts, sharp daily posts, weekly code/chart/math-intuition visuals, and peer relationships.",
+      "weekly_cadence": "5-6 single posts, 1 visual/code/chart breakdown, 15-20 targeted replies/day, 2 peer DMs/week.",
+      "gates": [
+        {
+          "key": "p1_followers_1k",
+          "label": "Reach 1,000 followers (or 80%+ pace with rising profile visit conversion)"
+        },
+        {
+          "key": "p1_streak_30",
+          "label": "Log 30+ daily execution check-ins across Phase 1"
+        },
+        {
+          "key": "p1_first_audit",
+          "label": "Run at least 2 /x-audit CSV analyses and record top 2 hook formulas"
+        },
+        {
+          "key": "p1_peer_circle",
+          "label": "Build mutual reply habits with 5+ peer-sized accounts in your niche"
+        }
+      ],
+      "daily_tasks": [
+        {
+          "key": "reply_block",
+          "label": "20-minute reply block (5 reach + 3 peer + 2 builders before posting)",
+          "minutes": 20,
+          "category": "engage"
+        },
+        {
+          "key": "daily_post",
+          "label": "Draft, humanize, and publish 1 daily post",
+          "minutes": 15,
+          "category": "publish"
+        },
+        {
+          "key": "first_hour_replies",
+          "label": "Reply to comments in the first hour after posting",
+          "minutes": 5,
+          "category": "engage"
+        }
+      ]
+    },
+    {
+      "phase": 2,
+      "slug": "authority-threads",
+      "name": "Authority Threads & Flagship Artifacts",
+      "sprint_start": 11,
+      "sprint_end": 18,
+      "target_followers": 5000,
+      "summary": "Shift from pure replies to compounding authority: weekly X Premium long-posts/threads, flagship repos/benchmarks/notebooks, repurposing, and bi-weekly /x-audit retros.",
+      "weekly_cadence": "5 daily posts, 1 flagship thread or Premium long-post, 1 repurposed artifact, 10-15 strategic replies/day, bi-weekly /x-audit.",
+      "gates": [
+        {
+          "key": "p2_followers_5k",
+          "label": "Reach 5,000 followers with consistent bookmark & share rates"
+        },
+        {
+          "key": "p2_flagship_artifacts",
+          "label": "Ship 4+ flagship artifacts (open-source repo, notebook, benchmark, or deep write-up)"
+        },
+        {
+          "key": "p2_audit_loop",
+          "label": "Run bi-weekly /x-audit CSV retros and prune bottom-performing formats"
+        }
+      ],
+      "daily_tasks": [
+        {
+          "key": "reply_block",
+          "label": "Targeted reply & quote block on high-leverage niche conversations",
+          "minutes": 15,
+          "category": "engage"
+        },
+        {
+          "key": "daily_post",
+          "label": "Publish 1 core post or advance this week's flagship thread/artifact",
+          "minutes": 20,
+          "category": "publish"
+        },
+        {
+          "key": "first_hour_replies",
+          "label": "Engage first-hour replies and note high-signal reader questions",
+          "minutes": 5,
+          "category": "engage"
+        }
+      ]
+    },
+    {
+      "phase": 3,
+      "slug": "breakout-scale",
+      "name": "Breakout Series & Scale",
+      "sprint_start": 19,
+      "sprint_end": 26,
+      "target_followers": 10000,
+      "summary": "Scale proven formats via /x-viral outlier replication, rapid quote-takes on breaking papers/events, recurring content franchises, and quarterly follow-list hygiene.",
+      "weekly_cadence": "5-6 sharp posts, 1-2 recurring franchise threads/long-posts, 2 timely quote-takes, monthly /x-viral swipe update, quarterly /x-clean pass.",
+      "gates": [
+        {
+          "key": "p3_followers_10k",
+          "label": "Reach 10,000 followers by the end of 2027"
+        },
+        {
+          "key": "p3_franchise_series",
+          "label": "Establish 1-2 repeatable weekly content franchises readers expect"
+        },
+        {
+          "key": "p3_quarterly_clean",
+          "label": "Complete quarterly /x-clean re-audit to keep feed signal sharp"
+        }
+      ],
+      "daily_tasks": [
+        {
+          "key": "signal_scan",
+          "label": "Scan niche outliers / breaking papers for 1 high-conviction quote take",
+          "minutes": 10,
+          "category": "research"
+        },
+        {
+          "key": "daily_post",
+          "label": "Publish daily post or recurring franchise installment",
+          "minutes": 20,
+          "category": "publish"
+        },
+        {
+          "key": "reply_block",
+          "label": "High-leverage replies & first-hour thread stewardship",
+          "minutes": 10,
+          "category": "engage"
+        }
+      ]
+    }
+  ],
+  "weekly_overlay_tasks": {
+    "2": {
+      "key": "weekly_deep_draft",
+      "label": "Draft this week's deep thread / Premium long-post",
+      "minutes": 15,
+      "category": "publish"
+    },
+    "6": {
+      "key": "weekly_review_log",
+      "label": "Log follower count & review /x-plan for next week",
+      "minutes": 10,
+      "category": "review"
+    }
+  }
+}
