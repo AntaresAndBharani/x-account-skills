@@ -23,6 +23,7 @@ import os
 import re
 import sqlite3
 import sys
+import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -186,10 +187,34 @@ def normalize_handle(handle: str | None) -> str | None:
 
 def build_profile_url(handle: str | None = None, account_id: str | None = None) -> str:
     if handle:
-        return f"https://x.com/{normalize_handle(handle)}"
+        return f"https://x.com/{urllib.parse.quote(normalize_handle(handle) or '', safe='')}"
     if account_id:
-        return f"https://x.com/intent/user?user_id={account_id}"
+        return f"https://x.com/intent/user?user_id={urllib.parse.quote(str(account_id), safe='')}"
     return ""
+
+
+_SAFE_PROFILE_HOSTS = ("x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com")
+
+
+def safe_profile_url(url: str | None) -> str:
+    """Return `url` only if it is an https:// X/Twitter link; otherwise ''.
+
+    Imported archives are untrusted input, and the URL is rendered as a link
+    in the PWA, so `javascript:`/`data:`/third-party URLs are dropped.
+    """
+    raw = str(url or "").strip()
+    if not raw or any(ch.isspace() or ord(ch) < 0x20 for ch in raw):
+        return ""
+    try:
+        parsed = urllib.parse.urlsplit(raw)
+        port = parsed.port
+    except ValueError:
+        return ""
+    if parsed.scheme.lower() != "https" or (parsed.hostname or "").lower() not in _SAFE_PROFILE_HOSTS:
+        return ""
+    if parsed.username or parsed.password or port is not None:
+        return ""
+    return raw
 
 
 def parse_following_js(raw_text: str) -> list[dict[str, str | None]]:
@@ -223,7 +248,7 @@ def parse_following_js(raw_text: str) -> list[dict[str, str | None]]:
         if not account_id or account_id in seen_ids:
             continue
         seen_ids.add(account_id)
-        user_link = str(inner.get("userLink") or inner.get("user_link") or "").strip()
+        user_link = safe_profile_url(inner.get("userLink") or inner.get("user_link"))
         if not user_link:
             user_link = build_profile_url(account_id=account_id)
         accounts.append(
@@ -411,7 +436,7 @@ def upsert_accounts(conn: sqlite3.Connection, accounts: list[dict[str, Any]]) ->
         display_name = str(acc.get("display_name") or "").strip()
         bio = str(acc.get("bio") or "").strip()
         source = str(acc.get("source") or "paste").strip()
-        profile_url = str(acc.get("profile_url") or "").strip() or build_profile_url(handle=handle, account_id=account_id)
+        profile_url = safe_profile_url(acc.get("profile_url")) or build_profile_url(handle=handle, account_id=account_id)
 
         existing = None
         if account_id:
@@ -654,7 +679,7 @@ def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
         "handle": row["handle"],
         "display_name": row["display_name"],
         "bio": row["bio"],
-        "profile_url": row["profile_url"] or build_profile_url(row["handle"], row["account_id"]),
+        "profile_url": safe_profile_url(row["profile_url"]) or build_profile_url(row["handle"], row["account_id"]),
         "source": row["source"],
         "bucket": row["bucket"],
         "score": row["score"],
