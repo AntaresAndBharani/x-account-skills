@@ -7,6 +7,8 @@ Runs `agy -p` in headless mode using the user's existing authenticated plan:
     follow classification, sprint planning, and sprint retrospectives.
   - Streaming NDJSON outputs (`--output-format stream-json`) forwarded as SSE
     events for Coach Chat and interactive drafting in the Studio.
+  - Read-only capability discovery (`agy models` / `agy agents`) with short
+    TTL caching and graceful offline fallback.
 
 Never logs into external services or asks the user to paste secrets.
 """
@@ -14,11 +16,30 @@ Never logs into external services or asks the user to paste secrets.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 from pathlib import Path
 from typing import Any, Iterator
+
+VALID_EFFORTS: tuple[str, ...] = ("", "low", "medium", "high", "xhigh", "max")
+EFFORT_CHOICES: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
+VALID_MODES: tuple[str, ...] = ("", "default", "accept-edits", "auto", "plan")
+MODE_CHOICES: tuple[str, ...] = ("default", "accept-edits", "auto", "plan")
+TIMEOUT_CHOICES: tuple[str, ...] = ("1m", "2m", "5m", "10m", "20m")
+
+_TIMEOUT_RE = re.compile(r"^(?:\d+(?:s|m|h))+$")
+_TIMEOUT_PART_RE = re.compile(r"(\d+)(s|m|h)")
+_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@ -]{0,119}$")
+_AGENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$")
+_CONV_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
+
+_CACHE_TTL_SECONDS = 60.0
+_cache_lock = threading.Lock()
+_cap_cache: dict[str, Any] = {"ts": 0.0, "binary": None, "models": [], "agents": []}
 
 
 class AgyError(RuntimeError):
@@ -67,6 +88,203 @@ def find_agy_binary() -> str | None:
     return shutil.which("agy")
 
 
+def parse_timeout_seconds(value: str | None, *, default: int = 180) -> int:
+    """Convert a validated Go duration string (e.g. '5m', '1m30s') into seconds."""
+    text = (value or "").strip()
+    if not text:
+        return default
+    if not _TIMEOUT_RE.match(text):
+        raise ValueError(f"Invalid print timeout: {text!r} (expected e.g. 30s, 2m, 5m, 10m)")
+    total = 0
+    for amount, unit in _TIMEOUT_PART_RE.findall(text):
+        n = int(amount)
+        if unit == "s":
+            total += n
+        elif unit == "m":
+            total += n * 60
+        elif unit == "h":
+            total += n * 3600
+    if total <= 0:
+        return default
+    return total
+
+
+def normalize_options(opts: dict[str, Any] | None) -> dict[str, Any]:
+    """Validate and normalize user-supplied `agy` CLI options.
+
+    Raises `ValueError` for invalid or flag-like values so HTTP handlers return 400
+    and subprocess calls remain immune to option injection.
+    """
+    raw = opts or {}
+    if not isinstance(raw, dict):
+        raise ValueError("agy options must be an object")
+
+    out: dict[str, Any] = {}
+
+    if "model" in raw:
+        model = str(raw.get("model") or "").strip()
+        if model and (model.startswith("-") or not _MODEL_RE.match(model)):
+            raise ValueError(f"Invalid agy model slug: {model!r}")
+        out["model"] = model
+
+    if "effort" in raw:
+        effort = str(raw.get("effort") or "").strip().lower()
+        if effort not in VALID_EFFORTS:
+            raise ValueError(f"Invalid agy effort: {effort!r} (valid: {', '.join(EFFORT_CHOICES)})")
+        out["effort"] = effort
+
+    if "agent" in raw:
+        agent = str(raw.get("agent") or "").strip()
+        if agent and (agent.startswith("-") or not _AGENT_RE.match(agent)):
+            raise ValueError(f"Invalid agy agent name: {agent!r}")
+        out["agent"] = agent
+
+    if "mode" in raw:
+        mode = str(raw.get("mode") or "").strip().lower()
+        if mode not in VALID_MODES:
+            raise ValueError(f"Invalid agy mode: {mode!r} (valid: {', '.join(MODE_CHOICES)})")
+        out["mode"] = mode
+
+    if "timeout" in raw or "print_timeout" in raw:
+        raw_to = raw.get("timeout") if "timeout" in raw else raw.get("print_timeout")
+        timeout = str(raw_to or "").strip().lower()
+        if timeout and not _TIMEOUT_RE.match(timeout):
+            raise ValueError(f"Invalid agy print timeout: {timeout!r} (expected e.g. 30s, 2m, 5m, 10m)")
+        out["timeout"] = timeout
+
+    if "sandbox" in raw:
+        out["sandbox"] = bool(raw.get("sandbox"))
+
+    if "disable_slash_commands" in raw:
+        out["disable_slash_commands"] = bool(raw.get("disable_slash_commands"))
+
+    if "conversation_id" in raw:
+        conv_id = str(raw.get("conversation_id") or "").strip()
+        if conv_id and (conv_id.startswith("-") or not _CONV_ID_RE.match(conv_id)):
+            raise ValueError(f"Invalid agy conversation_id: {conv_id!r}")
+        out["conversation_id"] = conv_id
+
+    if "continue_session" in raw:
+        out["continue_session"] = bool(raw.get("continue_session"))
+
+    return out
+
+
+def _parse_models_output(text: str) -> list[dict[str, Any]]:
+    models: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        lower = stripped.lower()
+        if lower.startswith("available models") or lower.startswith("model ") and "label" in lower:
+            continue
+        parts = re.split(r"\s{2,}|\t+", stripped, maxsplit=1)
+        if len(parts) == 2:
+            slug, label = parts[0].strip(), parts[1].strip()
+        else:
+            tokens = stripped.split(None, 1)
+            slug = tokens[0].strip()
+            label = tokens[1].strip() if len(tokens) > 1 else slug
+        if not slug or slug.startswith("-") or not _MODEL_RE.match(slug) or slug in seen:
+            continue
+        seen.add(slug)
+        fixed = "orchestrator" in slug.lower() or "orchestrator" in label.lower()
+        models.append({"slug": slug, "label": label or slug, "fixed_effort": fixed})
+    return models
+
+
+def _parse_agents_output(text: str) -> list[dict[str, Any]]:
+    agents: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        lower = stripped.lower()
+        if lower.startswith("available agents") or lower.startswith("no custom agents"):
+            continue
+        parts = re.split(r"\s{2,}|\t+", stripped, maxsplit=1)
+        if len(parts) == 2:
+            name, desc = parts[0].strip(), parts[1].strip()
+        else:
+            tokens = stripped.split(None, 1)
+            name = tokens[0].strip()
+            desc = tokens[1].strip() if len(tokens) > 1 else ""
+        if not name or name.startswith("-") or not _AGENT_RE.match(name) or name in seen:
+            continue
+        seen.add(name)
+        agents.append({"name": name, "description": desc})
+    return agents
+
+
+def _run_discovery_subcommand(binary: str, subcommand: str, timeout: int = 10) -> str:
+    try:
+        proc = subprocess.run(
+            [binary, subcommand],
+            text=True,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+        )
+        if proc.returncode != 0:
+            return ""
+        return proc.stdout or ""
+    except Exception:
+        return ""
+
+
+def list_models(*, force_refresh: bool = False) -> list[dict[str, Any]]:
+    return discover_capabilities(force_refresh=force_refresh)["models"]
+
+
+def list_agents(*, force_refresh: bool = False) -> list[dict[str, Any]]:
+    return discover_capabilities(force_refresh=force_refresh)["agents"]
+
+
+def discover_capabilities(*, force_refresh: bool = False) -> dict[str, Any]:
+    binary = find_agy_binary()
+    if not binary:
+        return {
+            "models": [],
+            "agents": [],
+            "efforts": list(EFFORT_CHOICES),
+            "modes": list(MODE_CHOICES),
+            "timeouts": list(TIMEOUT_CHOICES),
+        }
+    now = time.monotonic()
+    with _cache_lock:
+        if (
+            not force_refresh
+            and _cap_cache["binary"] == binary
+            and (now - float(_cap_cache["ts"])) < _CACHE_TTL_SECONDS
+        ):
+            return {
+                "models": list(_cap_cache["models"]),
+                "agents": list(_cap_cache["agents"]),
+                "efforts": list(EFFORT_CHOICES),
+                "modes": list(MODE_CHOICES),
+                "timeouts": list(TIMEOUT_CHOICES),
+            }
+
+    models = _parse_models_output(_run_discovery_subcommand(binary, "models"))
+    agents = _parse_agents_output(_run_discovery_subcommand(binary, "agents"))
+    with _cache_lock:
+        _cap_cache["ts"] = now
+        _cap_cache["binary"] = binary
+        _cap_cache["models"] = models
+        _cap_cache["agents"] = agents
+
+    return {
+        "models": list(models),
+        "agents": list(agents),
+        "efforts": list(EFFORT_CHOICES),
+        "modes": list(MODE_CHOICES),
+        "timeouts": list(TIMEOUT_CHOICES),
+    }
+
+
 def check_health() -> dict[str, Any]:
     binary = find_agy_binary()
     if not binary:
@@ -102,24 +320,58 @@ def build_command(
     json_schema_path: Path | None = None,
     model: str | None = None,
     effort: str | None = None,
+    agent: str | None = None,
+    mode: str | None = None,
+    print_timeout: str | None = None,
+    sandbox: bool = False,
+    disable_slash_commands: bool = False,
+    conversation_id: str | None = None,
     binary: str | None = None,
 ) -> list[str]:
+    norm = normalize_options(
+        {
+            "model": model or "",
+            "effort": effort or "",
+            "agent": agent or "",
+            "mode": mode or "",
+            "timeout": print_timeout or "",
+            "sandbox": bool(sandbox),
+            "disable_slash_commands": bool(disable_slash_commands),
+            "conversation_id": conversation_id or "",
+        }
+    )
     cmd = [binary or find_agy_binary() or "agy", "-p", prompt, "--output-format", output_format]
     if json_schema_path is not None:
         cmd.extend(["--json-schema", str(json_schema_path)])
-    if model and model.strip():
-        cmd.extend(["--model", model.strip()])
-    if effort and effort.strip():
-        cmd.extend(["--effort", effort.strip()])
+    if norm["model"]:
+        cmd.extend(["--model", norm["model"]])
+    if norm["effort"]:
+        cmd.extend(["--effort", norm["effort"]])
+    if norm["agent"]:
+        cmd.extend(["--agent", norm["agent"]])
+    if norm["mode"] and norm["mode"] != "default":
+        cmd.extend(["--mode", norm["mode"]])
+    if norm["timeout"]:
+        cmd.extend(["--print-timeout", norm["timeout"]])
+    if norm["sandbox"]:
+        cmd.append("--sandbox")
+    if norm["disable_slash_commands"]:
+        cmd.append("--disable-slash-commands")
+    if norm["conversation_id"]:
+        cmd.extend(["--conversation", norm["conversation_id"]])
     return cmd
 
 
-def _extract_structured_payload(stdout_text: str) -> Any:
+def _extract_structured_payload(stdout_text: str, meta_out: dict[str, Any] | None = None) -> Any:
     raw = stdout_text.strip()
     if not raw:
         raise AgyError("agy returned empty stdout")
     parsed = json.loads(raw)
     if isinstance(parsed, dict):
+        if meta_out is not None:
+            for key in ("conversation_id", "duration_seconds", "usage", "num_turns", "model", "agent"):
+                if parsed.get(key) is not None:
+                    meta_out[key] = parsed[key]
         status = str(parsed.get("status", "")).upper()
         if status == "ERROR":
             raise AgyError(str(parsed.get("error") or parsed.get("message") or "agy returned ERROR status"))
@@ -142,11 +394,33 @@ def run_structured(
     cwd: Path | None = None,
     model: str | None = None,
     effort: str | None = None,
+    agent: str | None = None,
+    mode: str | None = None,
+    print_timeout: str | None = None,
+    sandbox: bool = False,
+    disable_slash_commands: bool = False,
+    conversation_id: str | None = None,
     timeout: int = 180,
+    meta_out: dict[str, Any] | None = None,
 ) -> Any:
     binary = find_agy_binary()
     if not binary:
         raise AgyError("agy CLI is not installed or not on PATH. Authenticate `agy` locally or use offline quick score.")
+
+    effective_timeout = timeout
+    if print_timeout and print_timeout.strip():
+        effective_timeout = max(30, parse_timeout_seconds(print_timeout, default=timeout) + 15)
+
+    if meta_out is not None:
+        for k, v in (
+            ("model", (model or "").strip()),
+            ("effort", (effort or "").strip()),
+            ("agent", (agent or "").strip()),
+            ("mode", (mode or "").strip()),
+            ("timeout", (print_timeout or "").strip()),
+        ):
+            if v:
+                meta_out.setdefault(k, v)
 
     with tempfile.NamedTemporaryFile("w", suffix=".json", encoding="utf-8", delete=False) as tf:
         json.dump(schema, tf)
@@ -159,6 +433,12 @@ def run_structured(
             json_schema_path=schema_path,
             model=model,
             effort=effort,
+            agent=agent,
+            mode=mode,
+            print_timeout=print_timeout,
+            sandbox=sandbox,
+            disable_slash_commands=disable_slash_commands,
+            conversation_id=conversation_id,
             binary=binary,
         )
         proc = subprocess.run(
@@ -166,15 +446,15 @@ def run_structured(
             cwd=str(cwd) if cwd else None,
             text=True,
             capture_output=True,
-            timeout=timeout,
+            timeout=effective_timeout,
             check=False,
         )
         if proc.returncode != 0:
             err = (proc.stderr or proc.stdout).strip()
             raise AgyError(err or f"agy exited with status {proc.returncode}")
-        return _extract_structured_payload(proc.stdout)
+        return _extract_structured_payload(proc.stdout, meta_out=meta_out)
     except subprocess.TimeoutExpired as exc:
-        raise AgyError(f"agy timed out after {timeout}s") from exc
+        raise AgyError(f"agy timed out after {effective_timeout}s") from exc
     except json.JSONDecodeError as exc:
         raise AgyError(f"Failed to parse JSON from agy: {exc}") from exc
     finally:
@@ -198,6 +478,23 @@ def parse_stream_event_line(line: str) -> dict[str, Any] | None:
     if ev == "error" or str(obj.get("status", "")).upper() == "ERROR":
         return {"type": "error", "error": str(obj.get("error") or obj.get("message") or "agy error")}
 
+    if ev == "init":
+        init_payload = obj.get("init") if isinstance(obj.get("init"), dict) else {}
+        return {
+            "type": "init",
+            "conversation_id": str(obj.get("conversation_id") or init_payload.get("conversation_id") or ""),
+            "model": str(init_payload.get("model") or ""),
+            "agent": str(init_payload.get("agent") or ""),
+            "permission_mode": str(init_payload.get("permission_mode") or ""),
+        }
+
+    step_update = obj.get("step_update")
+    if isinstance(step_update, dict):
+        td = step_update.get("text_delta")
+        if isinstance(td, str):
+            return {"type": "delta", "text": td}
+        return None
+
     if "text_delta" in obj and isinstance(obj["text_delta"], str):
         return {"type": "delta", "text": obj["text_delta"]}
 
@@ -208,10 +505,23 @@ def parse_stream_event_line(line: str) -> dict[str, Any] | None:
             return {"type": "delta", "text": td}
 
     if ev in ("result", "done") or obj.get("done") is True:
-        res_text = obj.get("result") or obj.get("text") or obj.get("content") or ""
-        if isinstance(res_text, str) and res_text:
-            return {"type": "done", "text": res_text}
-        return {"type": "done", "text": ""}
+        res_obj = obj.get("result")
+        if isinstance(res_obj, dict):
+            if str(res_obj.get("status", "")).upper() == "ERROR":
+                return {"type": "error", "error": str(res_obj.get("error") or res_obj.get("message") or "agy error")}
+            text = res_obj.get("response") or res_obj.get("text") or res_obj.get("content") or ""
+            return {
+                "type": "done",
+                "text": text if isinstance(text, str) else "",
+                "conversation_id": str(res_obj.get("conversation_id") or obj.get("conversation_id") or ""),
+                "duration_seconds": res_obj.get("duration_seconds"),
+                "usage": res_obj.get("usage") if isinstance(res_obj.get("usage"), dict) else None,
+            }
+        res_text = res_obj or obj.get("response") or obj.get("text") or obj.get("content") or ""
+        return {
+            "type": "done",
+            "text": res_text if isinstance(res_text, str) else "",
+        }
 
     if isinstance(obj.get("delta"), str):
         return {"type": "delta", "text": obj["delta"]}
@@ -226,6 +536,12 @@ def stream_prompt(
     cwd: Path | None = None,
     model: str | None = None,
     effort: str | None = None,
+    agent: str | None = None,
+    mode: str | None = None,
+    print_timeout: str | None = None,
+    sandbox: bool = False,
+    disable_slash_commands: bool = False,
+    conversation_id: str | None = None,
 ) -> Iterator[dict[str, Any]]:
     binary = find_agy_binary()
     if not binary:
@@ -235,7 +551,19 @@ def stream_prompt(
         }
         return
 
-    cmd = build_command(prompt, output_format="stream-json", model=model, effort=effort, binary=binary)
+    cmd = build_command(
+        prompt,
+        output_format="stream-json",
+        model=model,
+        effort=effort,
+        agent=agent,
+        mode=mode,
+        print_timeout=print_timeout,
+        sandbox=sandbox,
+        disable_slash_commands=disable_slash_commands,
+        conversation_id=conversation_id,
+        binary=binary,
+    )
     proc = subprocess.Popen(
         cmd,
         cwd=str(cwd) if cwd else None,
@@ -245,21 +573,43 @@ def stream_prompt(
         bufsize=1,
     )
     emitted_done = False
+    meta: dict[str, Any] = {}
+    if model and model.strip():
+        meta["model"] = model.strip()
+    if effort and effort.strip():
+        meta["effort"] = effort.strip()
+    if agent and agent.strip():
+        meta["agent"] = agent.strip()
+    if mode and mode.strip():
+        meta["mode"] = mode.strip()
+    if conversation_id and conversation_id.strip():
+        meta["conversation_id"] = conversation_id.strip()
+
     try:
         assert proc.stdout is not None
         for line in proc.stdout:
             event = parse_stream_event_line(line)
             if event is None:
                 continue
+            if event["type"] == "init":
+                for k in ("conversation_id", "model", "agent"):
+                    if event.get(k):
+                        meta[k] = event[k]
+                yield event
+                continue
             if event["type"] == "done":
                 emitted_done = True
+                for k in ("conversation_id", "duration_seconds", "usage"):
+                    if event.get(k) not in (None, ""):
+                        meta[k] = event[k]
+                event = {**event, "meta": dict(meta)}
             yield event
         proc.wait(timeout=30)
         if proc.returncode != 0:
             err = (proc.stderr.read() if proc.stderr else "").strip()
             yield {"type": "error", "error": err or f"agy exited with status {proc.returncode}"}
         elif not emitted_done:
-            yield {"type": "done", "text": ""}
+            yield {"type": "done", "text": "", "meta": dict(meta)}
     except Exception as exc:
         proc.kill()
         yield {"type": "error", "error": str(exc)}

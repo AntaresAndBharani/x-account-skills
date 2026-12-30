@@ -112,6 +112,12 @@ The PWA provides five views backed by headless `agy -p` (`--output-format json -
 and `--output-format stream-json` SSE) plus instant offline execution of all 11
 Python tools: **Today**, **Sprint Coach** (with streaming Coach Chat), **Studio**
 (live lint + X Composer intent), **Follow Cleaner**, and **Voice & Audit**.
+Every `agy`-powered surface (Coach Chat, Studio, Sprint Plan/Retro, and Follow Cleaner)
+includes a compact inline `agy` options bar (**Model**, **Effort**, **Continue / New chat**
+on Coach Chat, and a collapsible **More options** drawer for **Agent**, **Execution Mode**,
+**Print Timeout**, **OS Sandbox**, and **Disable Slash Commands**) with sticky per-surface
+overrides, `Reset to default` / `Save as default`, and response metadata chips
+(`model · effort · duration · tokens`).
 
 All fourteen skills include explicit negative triggers so they activate cleanly
 for X tasks without colliding with each other or firing during unrelated coding

@@ -240,6 +240,280 @@ class TestAppServer(unittest.TestCase):
             with self.assertRaises(agy_client.AgyError):
                 agy_client.run_structured("hi", agy_client.SPRINT_TEXT_SCHEMA)
 
+    def test_agy_options_validation_command_builder_and_discovery(self):
+        cmd = agy_client.build_command(
+            "hello",
+            output_format="stream-json",
+            model="gemini-4-neon-high",
+            effort="xhigh",
+            agent="thread-editor",
+            mode="plan",
+            print_timeout="5m",
+            sandbox=True,
+            disable_slash_commands=True,
+            conversation_id="conv_123-abc",
+            binary="/usr/bin/agy",
+        )
+        self.assertEqual(
+            cmd,
+            [
+                "/usr/bin/agy",
+                "-p",
+                "hello",
+                "--output-format",
+                "stream-json",
+                "--model",
+                "gemini-4-neon-high",
+                "--effort",
+                "xhigh",
+                "--agent",
+                "thread-editor",
+                "--mode",
+                "plan",
+                "--print-timeout",
+                "5m",
+                "--sandbox",
+                "--disable-slash-commands",
+                "--conversation",
+                "conv_123-abc",
+            ],
+        )
+
+        # mode="default" is omitted
+        cmd_def = agy_client.build_command("hi", mode="default", binary="agy")
+        self.assertNotIn("--mode", cmd_def)
+
+        # Reject flag injection & invalid option values
+        for bad in (
+            {"model": "--evil"},
+            {"agent": "-bad"},
+            {"conversation_id": "--conv"},
+            {"effort": "turbo"},
+            {"mode": "yolo"},
+            {"timeout": "5days"},
+        ):
+            with self.assertRaises(ValueError, msg=f"Should reject {bad}"):
+                agy_client.normalize_options(bad)
+
+        # Real stream-json init / step_update / result dict parsing
+        ev_init = agy_client.parse_stream_event_line(
+            json.dumps({"event": "init", "conversation_id": "abc-1", "init": {"model": "gemini-helium-high"}})
+        )
+        self.assertEqual(ev_init["type"], "init")
+        self.assertEqual(ev_init["conversation_id"], "abc-1")
+
+        ev_delta = agy_client.parse_stream_event_line(
+            json.dumps({"event": "step_update", "step_update": {"text_delta": "chunk"}})
+        )
+        self.assertEqual(ev_delta, {"type": "delta", "text": "chunk"})
+
+        ev_res = agy_client.parse_stream_event_line(
+            json.dumps(
+                {
+                    "event": "result",
+                    "result": {
+                        "status": "SUCCESS",
+                        "response": "final",
+                        "conversation_id": "abc-1",
+                        "duration_seconds": 1.25,
+                        "usage": {"total_tokens": 321},
+                    },
+                }
+            )
+        )
+        self.assertEqual(ev_res["type"], "done")
+        self.assertEqual(ev_res["text"], "final")
+        self.assertEqual(ev_res["usage"]["total_tokens"], 321)
+
+        ev_err = agy_client.parse_stream_event_line(
+            json.dumps({"event": "result", "result": {"status": "ERROR", "error": "boom"}})
+        )
+        self.assertEqual(ev_err, {"type": "error", "error": "boom"})
+
+        # Discovery parsing + offline fallback
+        models = agy_client._parse_models_output(
+            "gemini-4-neon-high  Gemini Neon (High)\ngemini-pro-orchestrator-neon  Orchestrator (Neon)\n"
+        )
+        self.assertEqual(len(models), 2)
+        self.assertFalse(models[0]["fixed_effort"])
+        self.assertTrue(models[1]["fixed_effort"])
+
+        agents = agy_client._parse_agents_output("thread-editor  Edits threads\n")
+        self.assertEqual(agents[0]["name"], "thread-editor")
+
+        with mock.patch.object(agy_client, "find_agy_binary", return_value=None):
+            caps = agy_client.discover_capabilities(force_refresh=True)
+            self.assertEqual(caps["models"], [])
+            self.assertEqual(caps["agents"], [])
+            self.assertIn("xhigh", caps["efforts"])
+
+    def test_surface_overrides_reset_save_default_and_html_slots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            srv, _thread, base = self._start_server(state_dir, require_auth=False)
+            try:
+                # Static HTML contains all 4 agy bar mount points and upgraded settings controls
+                st, _, html = _http_req(base, "/")
+                self.assertEqual(st, 200)
+                for marker in (
+                    "agy-bar-coach",
+                    "agy-bar-sprint",
+                    "agy-bar-studio",
+                    "agy-bar-cleaner",
+                    "set-agy-model-select",
+                    "btn-refresh-agy",
+                ):
+                    self.assertIn(marker, html)
+
+                # GET /api/agy/options
+                st, _, raw = _http_req(base, "/api/agy/options")
+                self.assertEqual(st, 200)
+                opts = json.loads(raw)
+                self.assertIn("coach_chat", opts["surface_overrides"])
+                self.assertEqual(opts["defaults"]["agy_triage_effort"], "low")
+
+                # Invalid surface / option returns 400
+                st, _, _ = _http_req(
+                    base,
+                    "/api/agy/surface-options",
+                    method="PUT",
+                    body={"surface": "bogus", "options": {}},
+                )
+                self.assertEqual(st, 400)
+                st, _, _ = _http_req(
+                    base,
+                    "/api/agy/surface-options",
+                    method="PUT",
+                    body={"surface": "studio", "options": {"model": "--bad"}},
+                )
+                self.assertEqual(st, 400)
+
+                # Sticky override on coach_chat
+                st, _, raw = _http_req(
+                    base,
+                    "/api/agy/surface-options",
+                    method="PUT",
+                    body={
+                        "surface": "coach_chat",
+                        "options": {
+                            "model": "gemini-4-neon-high",
+                            "effort": "high",
+                            "agent": "x-strategist",
+                            "mode": "plan",
+                            "timeout": "10m",
+                            "sandbox": True,
+                            "disable_slash_commands": True,
+                        },
+                    },
+                )
+                self.assertEqual(st, 200)
+                saved = json.loads(raw)
+                self.assertEqual(saved["surface_overrides"]["coach_chat"]["model"], "gemini-4-neon-high")
+
+                # Mock stream_prompt verifying coach_chat forwards sticky options + saves conv_id + meta_json
+                captured = {}
+
+                def fake_stream(_prompt, **kwargs):
+                    captured.update(kwargs)
+                    yield {"type": "init", "conversation_id": "conv-abc-99"}
+                    yield {"type": "delta", "text": "Solid plan."}
+                    yield {
+                        "type": "done",
+                        "text": "Solid plan.",
+                        "meta": {
+                            "model": kwargs.get("model"),
+                            "effort": kwargs.get("effort"),
+                            "conversation_id": "conv-abc-99",
+                            "duration_seconds": 1.4,
+                            "usage": {"total_tokens": 555},
+                        },
+                    }
+
+                with mock.patch.object(agy_client, "stream_prompt", side_effect=fake_stream):
+                    st, _, raw = _http_req(
+                        base,
+                        "/api/coach/chat",
+                        method="POST",
+                        body={"message": "Help plan Sprint 1"},
+                    )
+                    self.assertEqual(st, 200)
+                    self.assertEqual(captured["model"], "gemini-4-neon-high")
+                    self.assertEqual(captured["effort"], "high")
+                    self.assertEqual(captured["agent"], "x-strategist")
+                    self.assertEqual(captured["mode"], "plan")
+                    self.assertEqual(captured["print_timeout"], "10m")
+                    self.assertTrue(captured["sandbox"])
+                    self.assertTrue(captured["disable_slash_commands"])
+                    self.assertIn("conv-abc-99", raw)
+
+                # History retains meta and coach_conversation_id
+                st, _, raw = _http_req(base, "/api/coach/chat")
+                chat_data = json.loads(raw)
+                self.assertEqual(chat_data["coach_conversation_id"], "conv-abc-99")
+                self.assertEqual(chat_data["messages"][-1]["meta"]["usage"]["total_tokens"], 555)
+
+                # Reset clears conversation id without wiping history
+                st, _, raw = _http_req(
+                    base, "/api/coach/chat/reset", method="POST", body={"clear_history": False}
+                )
+                self.assertEqual(st, 200)
+                self.assertEqual(json.loads(raw)["coach_conversation_id"], "")
+
+                # Save as default promotes coach_chat options to global defaults and clears sticky override
+                st, _, raw = _http_req(
+                    base,
+                    "/api/agy/surface-options",
+                    method="PUT",
+                    body={"surface": "coach_chat", "options": {}, "save_as_default": True},
+                )
+                self.assertEqual(st, 200)
+                promoted = json.loads(raw)
+                self.assertEqual(promoted["defaults"]["agy_model"], "gemini-4-neon-high")
+                self.assertEqual(promoted["surface_overrides"]["coach_chat"]["model"], "")
+
+                # Reset clears studio override cleanly
+                _http_req(
+                    base,
+                    "/api/agy/surface-options",
+                    method="PUT",
+                    body={"surface": "studio", "options": {"effort": "xhigh"}},
+                )
+                st, _, raw = _http_req(
+                    base,
+                    "/api/agy/surface-options",
+                    method="PUT",
+                    body={"surface": "studio", "reset": True},
+                )
+                self.assertEqual(st, 200)
+                self.assertEqual(json.loads(raw)["surface_overrides"]["studio"]["effort"], "")
+
+                # Cleaner still defaults to agy_triage_effort ('low') even when global agy_effort is 'high'
+                cleaner_captured = {}
+
+                def fake_run_structured(*_args, **kwargs):
+                    cleaner_captured.update(kwargs)
+                    return {"classifications": []}
+
+                _http_req(
+                    base,
+                    "/api/cleaner/import-paste",
+                    method="POST",
+                    body={"content": "Eve\n@eve_cs\nFollowing\nAlgorithms and systems.\n"},
+                )
+                with mock.patch.object(agy_client, "run_structured", side_effect=fake_run_structured):
+                    st, _, _ = _http_req(
+                        base,
+                        "/api/cleaner/classify",
+                        method="POST",
+                        body={"mode": "ai", "limit": 5},
+                    )
+                    self.assertEqual(st, 200)
+                    self.assertEqual(cleaner_captured["effort"], "low")
+                    self.assertEqual(cleaner_captured["model"], "gemini-4-neon-high")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

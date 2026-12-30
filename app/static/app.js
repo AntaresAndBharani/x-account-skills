@@ -8,6 +8,359 @@
   let lintTimer = null;
   let lastHumanizedText = "";
   let cachedDashboard = null;
+  let agyState = {
+    health: { available: false },
+    capabilities: {
+      models: [],
+      agents: [],
+      efforts: ["low", "medium", "high", "xhigh", "max"],
+      modes: ["default", "accept-edits", "auto", "plan"],
+      timeouts: ["1m", "2m", "5m", "10m", "20m"],
+    },
+    defaults: {},
+    surface_overrides: {},
+    coach_conversation_id: "",
+  };
+  const agyDrawerOpen = { coach_chat: false, studio: false, sprint_actions: false, cleaner: false };
+
+  function formatMetaParts(meta) {
+    if (!meta || typeof meta !== "object") return [];
+    const parts = [];
+    if (meta.model) parts.push(meta.model);
+    if (meta.effort) parts.push(`effort: ${meta.effort}`);
+    if (meta.agent) parts.push(`agent: ${meta.agent}`);
+    if (meta.mode && meta.mode !== "default") parts.push(`mode: ${meta.mode}`);
+    if (typeof meta.duration_seconds === "number") parts.push(`${meta.duration_seconds.toFixed(1)}s`);
+    if (meta.usage && typeof meta.usage.total_tokens === "number") {
+      parts.push(`${meta.usage.total_tokens.toLocaleString()} tok`);
+    }
+    return parts;
+  }
+
+  function renderMetaChips(meta) {
+    const parts = formatMetaParts(meta);
+    if (!parts.length) return null;
+    return el("div", { class: "chat-meta-chips" }, parts.map((p) => el("span", { class: "meta-chip", text: p })));
+  }
+
+  function updateLastMetaPill(selector, meta) {
+    const pill = $(selector);
+    if (!pill) return;
+    const parts = formatMetaParts(meta);
+    if (!parts.length) {
+      pill.classList.add("hidden");
+      pill.textContent = "";
+      return;
+    }
+    pill.textContent = `Last run: ${parts.join(" · ")}`;
+    pill.classList.remove("hidden");
+  }
+
+  function updateCoachConvLabel() {
+    const lbl = $("#coach-conv-label");
+    if (!lbl) return;
+    const cid = agyState.coach_conversation_id;
+    lbl.textContent = cid ? `conv: ${cid.slice(0, 12)}…` : "Uses voice.md & sprint.md";
+  }
+
+  async function loadAgyOptions(refresh = false) {
+    try {
+      const res = await api(`/api/agy/options${refresh ? "?refresh=1" : ""}`);
+      agyState = res;
+      renderAllAgyBars();
+      syncSettingsAgyControls();
+      updateCoachConvLabel();
+    } catch (e) {
+      // Keep UI usable offline if endpoint fails temporarily
+    }
+  }
+
+  function surfaceHasOverrides(surf) {
+    const s = (agyState.surface_overrides && agyState.surface_overrides[surf]) || {};
+    return Boolean(s.model || s.effort || s.agent || s.mode || s.timeout || s.sandbox || s.disable_slash_commands);
+  }
+
+  function activeAdvancedCount(surf) {
+    const s = (agyState.surface_overrides && agyState.surface_overrides[surf]) || {};
+    return [s.agent, s.mode, s.timeout, s.sandbox, s.disable_slash_commands].filter(Boolean).length;
+  }
+
+  async function saveSurfaceOptions(surf, options, extra = {}) {
+    try {
+      const res = await api("/api/agy/surface-options", {
+        method: "PUT",
+        body: JSON.stringify({ surface: surf, options, ...extra }),
+      });
+      agyState.defaults = res.defaults;
+      agyState.surface_overrides = res.surface_overrides;
+      renderAllAgyBars();
+      syncSettingsAgyControls();
+      if (extra.reset) showToast(`Reset ${surf} to global defaults`);
+      else if (extra.save_as_default) showToast("Saved options as global defaults");
+    } catch (e) {
+      showToast(e.message, true);
+    }
+  }
+
+  function renderAgyBar(surfaceKey, mountSelector, { showSessionControls = false } = {}) {
+    const mount = $(mountSelector);
+    if (!mount) return;
+    mount.textContent = "";
+
+    const d = agyState.defaults || {};
+    const s = (agyState.surface_overrides && agyState.surface_overrides[surfaceKey]) || {};
+    const caps = agyState.capabilities || {};
+    const models = caps.models || [];
+    const agents = caps.agents || [];
+    const efforts = caps.efforts || ["low", "medium", "high", "xhigh", "max"];
+    const modes = caps.modes || ["default", "accept-edits", "auto", "plan"];
+    const timeouts = caps.timeouts || ["1m", "2m", "5m", "10m", "20m"];
+
+    const effModel = s.model || d.agy_model || "";
+    const modelObj = models.find((m) => m.slug === effModel);
+    const fixedEffort = Boolean(modelObj && modelObj.fixed_effort);
+    const fallbackEffort = surfaceKey === "cleaner" ? (d.agy_triage_effort || "low") : (d.agy_effort || "CLI");
+
+    const modelCtrl = models.length
+      ? el(
+          "select",
+          {
+            "aria-label": "agy model",
+            onchange: (ev) => saveSurfaceOptions(surfaceKey, { model: ev.target.value }),
+          },
+          [
+            el("option", { value: "", text: `Inherit (${d.agy_model || "CLI"})`, ...(s.model ? {} : { selected: "selected" }) }),
+            ...models.map((m) =>
+              el("option", { value: m.slug, text: m.label, ...(s.model === m.slug ? { selected: "selected" } : {}) })
+            ),
+            ...(s.model && !models.some((m) => m.slug === s.model)
+              ? [el("option", { value: s.model, text: s.model, selected: "selected" })]
+              : []),
+          ]
+        )
+      : el("input", {
+          type: "text",
+          value: s.model || "",
+          placeholder: `Model (inherit: ${d.agy_model || "CLI"})`,
+          "aria-label": "agy model slug",
+          onchange: (ev) => saveSurfaceOptions(surfaceKey, { model: ev.target.value.trim() }),
+        });
+
+    const effortSel = el(
+      "select",
+      {
+        "aria-label": "agy effort",
+        ...(fixedEffort ? { disabled: "disabled", title: "Selected model uses a fixed reasoning budget" } : {}),
+        onchange: (ev) => saveSurfaceOptions(surfaceKey, { effort: ev.target.value }),
+      },
+      [
+        el("option", { value: "", text: `Effort: inherit (${fallbackEffort})`, ...(s.effort ? {} : { selected: "selected" }) }),
+        ...efforts.map((e) =>
+          el("option", { value: e, text: e, ...(s.effort === e ? { selected: "selected" } : {}) })
+        ),
+      ]
+    );
+
+    const rowChildren = [el("span", { class: "agy-bar-label", text: "agy" }), modelCtrl, effortSel];
+
+    if (showSessionControls) {
+      const cont = s.continue_session !== false;
+      rowChildren.push(
+        el("div", { class: "agy-session-group" }, [
+          el("button", {
+            type: "button",
+            class: `btn small ${cont ? "secondary" : "ghost"}`,
+            text: cont ? "● Continue" : "○ Stateless",
+            onclick: () => saveSurfaceOptions(surfaceKey, { continue_session: !cont }),
+          }),
+          el("button", {
+            type: "button",
+            class: "btn small secondary",
+            text: "New chat",
+            onclick: async () => {
+              try {
+                await api("/api/coach/chat/reset", { method: "POST", body: JSON.stringify({ clear_history: false }) });
+                agyState.coach_conversation_id = "";
+                updateCoachConvLabel();
+                showToast("Started a new Coach Chat session");
+              } catch (e) {
+                showToast(e.message, true);
+              }
+            },
+          }),
+        ])
+      );
+    }
+
+    const advCount = activeAdvancedCount(surfaceKey);
+    const isOpen = Boolean(agyDrawerOpen[surfaceKey]);
+    const moreBtn = el(
+      "button",
+      {
+        type: "button",
+        class: "btn small secondary agy-bar-spacer",
+        "aria-expanded": isOpen ? "true" : "false",
+        onclick: () => {
+          agyDrawerOpen[surfaceKey] = !isOpen;
+          renderAgyBar(surfaceKey, mountSelector, { showSessionControls });
+        },
+      },
+      [
+        "More options",
+        advCount ? el("span", { class: "agy-count-badge", text: String(advCount) }) : null,
+        isOpen ? " ▴" : " ▾",
+      ]
+    );
+
+    const custom = surfaceHasOverrides(surfaceKey);
+    rowChildren.push(
+      moreBtn,
+      el("span", { class: `badge ${custom ? "accent" : ""}`, text: custom ? "Sticky override" : "Using defaults" })
+    );
+
+    const barChildren = [el("div", { class: "agy-bar-row" }, rowChildren)];
+
+    if (isOpen) {
+      const agentField = agents.length
+        ? el(
+            "select",
+            { onchange: (ev) => saveSurfaceOptions(surfaceKey, { agent: ev.target.value }) },
+            [
+              el("option", { value: "", text: `Inherit (${d.agy_agent || "default"})`, ...(s.agent ? {} : { selected: "selected" }) }),
+              ...agents.map((a) =>
+                el("option", { value: a.name, text: a.name, ...(s.agent === a.name ? { selected: "selected" } : {}) })
+              ),
+            ]
+          )
+        : el("input", {
+            type: "text",
+            value: s.agent || "",
+            placeholder: d.agy_agent || "Default agent",
+            onchange: (ev) => saveSurfaceOptions(surfaceKey, { agent: ev.target.value.trim() }),
+          });
+
+      const modeSel = el(
+        "select",
+        { onchange: (ev) => saveSurfaceOptions(surfaceKey, { mode: ev.target.value }) },
+        [
+          el("option", { value: "", text: `Inherit (${d.agy_mode || "default"})`, ...(s.mode ? {} : { selected: "selected" }) }),
+          ...modes.map((m) =>
+            el("option", { value: m, text: m, ...(s.mode === m ? { selected: "selected" } : {}) })
+          ),
+        ]
+      );
+
+      const timeoutSel = el(
+        "select",
+        { onchange: (ev) => saveSurfaceOptions(surfaceKey, { timeout: ev.target.value }) },
+        [
+          el("option", { value: "", text: `Inherit (${d.agy_timeout || "none"})`, ...(s.timeout ? {} : { selected: "selected" }) }),
+          ...timeouts.map((t) =>
+            el("option", { value: t, text: t, ...(s.timeout === t ? { selected: "selected" } : {}) })
+          ),
+        ]
+      );
+
+      barChildren.push(
+        el("div", { class: "agy-drawer" }, [
+          el("label", { class: "agy-field" }, [el("span", { text: "Agent (--agent)" }), agentField]),
+          el("label", { class: "agy-field" }, [el("span", { text: "Mode (--mode)" }), modeSel]),
+          el("label", { class: "agy-field" }, [el("span", { text: "Timeout (--print-timeout)" }), timeoutSel]),
+          el("label", { class: "toggle-label" }, [
+            el("input", {
+              type: "checkbox",
+              ...(s.sandbox ? { checked: "checked" } : {}),
+              onchange: (ev) => saveSurfaceOptions(surfaceKey, { sandbox: ev.target.checked }),
+            }),
+            "OS Sandbox (--sandbox)",
+          ]),
+          el("label", { class: "toggle-label" }, [
+            el("input", {
+              type: "checkbox",
+              ...(s.disable_slash_commands ? { checked: "checked" } : {}),
+              onchange: (ev) => saveSurfaceOptions(surfaceKey, { disable_slash_commands: ev.target.checked }),
+            }),
+            "Disable slash commands",
+          ]),
+          el("div", { class: "agy-drawer-actions" }, [
+            el("button", {
+              type: "button",
+              class: "btn small ghost",
+              text: "Reset to default",
+              onclick: () => saveSurfaceOptions(surfaceKey, {}, { reset: true }),
+            }),
+            el("button", {
+              type: "button",
+              class: "btn small primary",
+              text: "Save as default",
+              onclick: () => saveSurfaceOptions(surfaceKey, {}, { save_as_default: true }),
+            }),
+          ]),
+        ])
+      );
+    }
+
+    mount.appendChild(el("div", { class: "agy-bar" }, barChildren));
+  }
+
+  function renderAllAgyBars() {
+    renderAgyBar("coach_chat", "#agy-bar-coach", { showSessionControls: true });
+    renderAgyBar("sprint_actions", "#agy-bar-sprint");
+    renderAgyBar("studio", "#agy-bar-studio");
+    renderAgyBar("cleaner", "#agy-bar-cleaner");
+  }
+
+  function syncSettingsAgyControls() {
+    const sel = $("#set-agy-model-select");
+    const customInput = $("#set-agy-model");
+    if (!sel || !customInput) return;
+    const d = agyState.defaults || {};
+    const models = (agyState.capabilities && agyState.capabilities.models) || [];
+    const curModel = d.agy_model || "";
+
+    sel.textContent = "";
+    sel.appendChild(el("option", { value: "", text: "Default (CLI)" }));
+    for (const m of models) {
+      sel.appendChild(el("option", { value: m.slug, text: m.label }));
+    }
+    sel.appendChild(el("option", { value: "__custom__", text: "Custom slug..." }));
+
+    if (!curModel) {
+      sel.value = "";
+      customInput.classList.add("hidden");
+      customInput.value = "";
+    } else if (models.some((m) => m.slug === curModel)) {
+      sel.value = curModel;
+      customInput.classList.add("hidden");
+      customInput.value = curModel;
+    } else {
+      sel.value = "__custom__";
+      customInput.classList.remove("hidden");
+      customInput.value = curModel;
+    }
+
+    const agentSel = $("#set-agy-agent");
+    if (agentSel) {
+      const agents = (agyState.capabilities && agyState.capabilities.agents) || [];
+      agentSel.textContent = "";
+      agentSel.appendChild(el("option", { value: "", text: "Default agent" }));
+      for (const a of agents) {
+        agentSel.appendChild(el("option", { value: a.name, text: a.name }));
+      }
+      const curAgent = d.agy_agent || "";
+      if (curAgent && !agents.some((a) => a.name === curAgent)) {
+        agentSel.appendChild(el("option", { value: curAgent, text: curAgent }));
+      }
+      agentSel.value = curAgent;
+    }
+
+    if ($("#set-agy-effort")) $("#set-agy-effort").value = d.agy_effort || "";
+    if ($("#set-triage-effort")) $("#set-triage-effort").value = d.agy_triage_effort || "low";
+    if ($("#set-agy-mode")) $("#set-agy-mode").value = d.agy_mode || "";
+    if ($("#set-agy-timeout")) $("#set-agy-timeout").value = d.agy_timeout || "";
+    if ($("#set-agy-sandbox")) $("#set-agy-sandbox").checked = Boolean(d.agy_sandbox);
+    if ($("#set-agy-disable-slash")) $("#set-agy-disable-slash").checked = Boolean(d.agy_disable_slash_commands);
+  }
 
   function showToast(msg, isError = false) {
     const el = $("#toast");
@@ -274,8 +627,16 @@
 
     const cLog = $("#chat-log");
     cLog.textContent = "";
+    if (typeof chat.coach_conversation_id === "string") {
+      agyState.coach_conversation_id = chat.coach_conversation_id;
+      updateCoachConvLabel();
+    }
     for (const m of chat.messages) {
-      cLog.appendChild(el("div", { class: `chat-msg ${m.role}`, text: m.content }));
+      const bubble = el("div", { class: `chat-msg ${m.role}` }, [
+        el("div", { text: m.content }),
+        m.role === "assistant" ? renderMetaChips(m.meta) : null,
+      ]);
+      cLog.appendChild(bubble);
     }
     cLog.scrollTop = cLog.scrollHeight;
   }
@@ -485,9 +846,8 @@
     const [setRes, audRes] = await Promise.all([api("/api/settings"), api("/api/audit/latest")]);
     $("#set-target-followers").value = setRes.target_followers;
     $("#set-daily-cap").value = setRes.daily_unfollow_cap;
-    $("#set-agy-model").value = setRes.agy_model || "";
-    $("#set-agy-effort").value = setRes.agy_effort || "";
-    $("#set-triage-effort").value = setRes.agy_triage_effort || "low";
+    agyState.defaults = setRes;
+    syncSettingsAgyControls();
     if (audRes.audit) {
       $("#audit-report-box").textContent = JSON.stringify(audRes.audit.report, null, 2);
     }
@@ -537,7 +897,8 @@
     $("#btn-gen-plan").addEventListener("click", async () => {
       showToast("Generating sprint plan via agy...");
       try {
-        await api("/api/sprints/generate", { method: "POST" });
+        const res = await api("/api/sprints/generate", { method: "POST" });
+        updateLastMetaPill("#sprint-last-meta", res.agy_meta);
         showToast("Sprint plan saved to sprint.md");
         loadSprintTab();
       } catch (err) {
@@ -548,7 +909,8 @@
     $("#btn-gen-retro").addEventListener("click", async () => {
       showToast("Running sprint retro via agy...");
       try {
-        await api("/api/sprints/retro", { method: "POST" });
+        const res = await api("/api/sprints/retro", { method: "POST" });
+        updateLastMetaPill("#sprint-last-meta", res.agy_meta);
         showToast("Sprint retro saved");
         loadSprintTab();
       } catch (err) {
@@ -579,21 +941,31 @@
       input.value = "";
       const cLog = $("#chat-log");
       cLog.appendChild(el("div", { class: "chat-msg user", text: msg }));
-      const replyNode = el("div", { class: "chat-msg assistant", text: "" });
+      const textNode = el("div", { text: "" });
+      const replyNode = el("div", { class: "chat-msg assistant" }, [textNode]);
       cLog.appendChild(replyNode);
       cLog.scrollTop = cLog.scrollHeight;
       try {
         await streamSSE("/api/coach/chat", { message: msg }, {
           delta: (d) => {
-            replyNode.textContent += d.text;
+            textNode.textContent += d.text;
+            cLog.scrollTop = cLog.scrollHeight;
+          },
+          done: (d) => {
+            const chips = renderMetaChips(d.meta);
+            if (chips) replyNode.appendChild(chips);
+            if (d.meta && d.meta.conversation_id) {
+              agyState.coach_conversation_id = d.meta.conversation_id;
+              updateCoachConvLabel();
+            }
             cLog.scrollTop = cLog.scrollHeight;
           },
           error: (d) => {
-            replyNode.textContent = `Error: ${d.error}`;
+            textNode.textContent = `Error: ${d.error}`;
           },
         });
       } catch (err) {
-        replyNode.textContent = `Error: ${err.message}`;
+        textNode.textContent = `Error: ${err.message}`;
       }
     });
 
@@ -614,7 +986,10 @@
           delta: (d) => {
             $("#studio-editor").value += d.text;
           },
-          done: () => runLint(),
+          done: (d) => {
+            updateLastMetaPill("#studio-last-meta", d.meta);
+            runLint();
+          },
           error: (d) => showToast(d.error, true),
         });
       } catch (err) {
@@ -711,6 +1086,7 @@
           method: "POST",
           body: JSON.stringify({ mode: "ai", limit: 25 }),
         });
+        updateLastMetaPill("#cleaner-last-meta", res.agy_meta);
         showToast(`AI classified ${res.applied} account(s)`);
         loadCleaner();
       } catch (err) {
@@ -779,19 +1155,46 @@
       }
     });
 
+    $("#set-agy-model-select").addEventListener("change", (ev) => {
+      const customInput = $("#set-agy-model");
+      if (ev.target.value === "__custom__") {
+        customInput.classList.remove("hidden");
+        customInput.focus();
+      } else {
+        customInput.classList.add("hidden");
+        customInput.value = ev.target.value;
+      }
+    });
+
+    $("#btn-refresh-agy").addEventListener("click", async () => {
+      await loadAgyOptions(true);
+      const count = (agyState.capabilities && agyState.capabilities.models ? agyState.capabilities.models.length : 0);
+      showToast(`Refreshed agy capabilities (${count} models)`);
+    });
+
     $("#settings-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       try {
-        await api("/api/settings", {
+        const selVal = $("#set-agy-model-select").value;
+        const modelVal = selVal === "__custom__" ? $("#set-agy-model").value.trim() : selVal;
+        const updated = await api("/api/settings", {
           method: "PUT",
           body: JSON.stringify({
             target_followers: Number($("#set-target-followers").value),
             daily_unfollow_cap: Number($("#set-daily-cap").value),
-            agy_model: $("#set-agy-model").value,
+            agy_model: modelVal,
             agy_effort: $("#set-agy-effort").value,
             agy_triage_effort: $("#set-triage-effort").value,
+            agy_agent: $("#set-agy-agent").value,
+            agy_mode: $("#set-agy-mode").value,
+            agy_timeout: $("#set-agy-timeout").value,
+            agy_sandbox: $("#set-agy-sandbox").checked,
+            agy_disable_slash_commands: $("#set-agy-disable-slash").checked,
           }),
         });
+        agyState.defaults = updated;
+        renderAllAgyBars();
+        syncSettingsAgyControls();
         showToast("Settings saved");
         loadDashboard();
       } catch (err) {
@@ -821,7 +1224,7 @@
           return;
         }
       }
-      await loadDashboard();
+      await Promise.all([loadDashboard(), loadAgyOptions(false)]);
     } catch (err) {
       showToast(err.message, true);
     }
