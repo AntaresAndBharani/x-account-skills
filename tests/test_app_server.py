@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app import agy_client, server  # noqa: E402
+from app import agy_client, server, state  # noqa: E402
 
 
 def _http_req(
@@ -42,6 +42,16 @@ def _http_req(
     except urllib.error.HTTPError as err:
         raw = err.read().decode("utf-8")
         return err.code, dict(err.headers), raw
+
+
+class TestCoachConversationIdGuard(unittest.TestCase):
+    def test_malformed_conversation_id_from_agy_is_cleared_not_raised(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp)
+            state.set_coach_conversation_id(state_dir, "conv_abc-123")
+            self.assertEqual(state.get_coach_conversation_id(state_dir), "conv_abc-123")
+            state.set_coach_conversation_id(state_dir, "--bad flag")
+            self.assertEqual(state.get_coach_conversation_id(state_dir), "")
 
 
 class TestAppServer(unittest.TestCase):

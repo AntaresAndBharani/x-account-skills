@@ -341,7 +341,11 @@ def get_coach_conversation_id(state_dir: Path) -> str:
 
 
 def set_coach_conversation_id(state_dir: Path, conv_id: str) -> None:
-    norm = agy_client.normalize_options({"conversation_id": conv_id})["conversation_id"]
+    try:
+        norm = agy_client.normalize_options({"conversation_id": conv_id})["conversation_id"]
+    except ValueError:
+        # A malformed ID emitted by `agy` mid-stream must not abort the chat; start fresh next turn.
+        norm = ""
     ensure_ready(state_dir)
     conn = sprint_mod.connect_db(state_dir)
     try:

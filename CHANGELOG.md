@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A malformed `conversation_id` emitted by `agy` mid-stream no longer aborts Coach Chat (`state.set_coach_conversation_id` now clears it instead of raising); `sync_claude_plugins.py` ignores runtime `__pycache__`/`*.pyc` files when verifying vendored plugins.
+
 ### Added
 - **Inline `agy` CLI Options Across Every Companion PWA Surface (`app/`)**:
   - Extended [`app/agy_client.py`](app/agy_client.py) with strict option validation (`normalize_options` preventing flag injection), `agy models` / `agy agents` discovery with 60s TTL caching and graceful offline fallback, full startup flags (`--model`, `--effort`, `--agent`, `--mode`, `--print-timeout`, `--sandbox`, `--disable-slash-commands`, `--conversation`), real `stream-json` (`init` / `step_update` / `result`) parsing alongside legacy formats, and response metadata capture (`duration_seconds`, `usage`, `conversation_id`).
