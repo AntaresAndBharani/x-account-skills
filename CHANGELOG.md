@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- **Health endpoint & hook scoring hardening (`app/`)**: `GET /api/health` only runs `agy_client.check_health()` for authenticated callers (unauthenticated remote clients get `agy: {available: null, binary: null, version: null}`, so the local binary path/version are not disclosed and no `agy` subprocess is spawned); `tools_bridge.score_hook` passes `--hook=<first line>` as a single argv token so dash-prefixed drafts cannot be parsed as `hookscore.py` options. Regression tests in [`tests/test_security_hardening.py`](tests/test_security_hardening.py).
 - **Companion PWA hardening (`app/`, `skills/x-clean/`)**: unauthenticated localhost mode now only answers `/api/*` requests with a loopback `Host` header (DNS-rebinding guard; use `--bind lan|tailscale` behind reverse proxies); failed PIN/token attempts are limited to 10 per client IP with a 15-minute lockout (HTTP 429) across `/api/auth/login` and `X-Coach-Token`; static-file containment uses `Path.is_relative_to`; imported `following.js` profile URLs are restricted to `https://` X/Twitter hosts (`safe_profile_url()` in `cleaner.py`, mirrored by `safeXUrl()` in `app.js`). Regression tests in [`tests/test_security_hardening.py`](tests/test_security_hardening.py).
 
 ### Fixed

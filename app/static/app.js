@@ -1446,6 +1446,9 @@
       if (health.agy && health.agy.available) {
         pill.textContent = `agy ready (${health.agy.version})`;
         pill.className = "status-pill ok";
+      } else if (health.agy && health.agy.available === null) {
+        pill.textContent = "agy status: sign in";
+        pill.className = "status-pill warn";
       } else {
         pill.textContent = "agy offline (tools ready)";
         pill.className = "status-pill warn";
