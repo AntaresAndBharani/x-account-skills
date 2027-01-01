@@ -279,12 +279,20 @@ class CoachRequestHandler(BaseHTTPRequestHandler):
 
         try:
             if path == "/api/health":
+                authenticated = self._is_authenticated()
+                # Unauthenticated remote clients must not learn local filesystem paths
+                # (agy binary location), CLI versions/errors, or trigger subprocess spawns.
+                agy_health = (
+                    agy_client.check_health()
+                    if authenticated
+                    else {"available": None, "binary": None, "version": None, "message": "authentication required"}
+                )
                 self._json(
                     {
                         "ok": True,
                         "require_auth": self.server.require_auth,
-                        "authenticated": self._is_authenticated(),
-                        "agy": agy_client.check_health(),
+                        "authenticated": authenticated,
+                        "agy": agy_health,
                     }
                 )
                 return
