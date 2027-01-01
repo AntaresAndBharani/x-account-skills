@@ -189,5 +189,46 @@ class TestProfileUrlSanitization(unittest.TestCase):
         self.assertNotIn("href: acc.profile_url", js)
 
 
+class TestHealthEndpointDisclosure(_ServerMixin, unittest.TestCase):
+    def test_unauthenticated_remote_health_hides_agy_details(self):
+        from unittest import mock
+
+        from app import agy_client
+
+        fake = {"available": True, "binary": "/home/someone/.local/bin/agy", "version": "agy 9.9", "message": "ready"}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+            agy_client, "check_health", return_value=fake
+        ) as probe:
+            _srv, port = self._start(Path(tmp), require_auth=True)
+            st, raw = _raw_req(port, "GET", "/api/health", host="coach.tailnet.example:1")
+            self.assertEqual(st, 200)
+            body = json.loads(raw)
+            self.assertFalse(body["authenticated"])
+            self.assertTrue(body["require_auth"])
+            self.assertNotIn("/home/someone", raw)
+            self.assertNotIn("agy 9.9", raw)
+            self.assertIsNone(body["agy"]["binary"])
+            probe.assert_not_called()
+
+            st, raw = _raw_req(
+                port, "GET", "/api/health", host="coach.tailnet.example:1", headers={"X-Coach-Token": "tok-xyz"}
+            )
+            self.assertEqual(st, 200)
+            body = json.loads(raw)
+            self.assertTrue(body["authenticated"])
+            self.assertEqual(body["agy"]["version"], "agy 9.9")
+
+
+class TestHookScoreOptionInjection(unittest.TestCase):
+    def test_dash_prefixed_hooks_are_scored_not_parsed_as_options(self):
+        from app import tools_bridge
+
+        for hook in ("--help", "-h", "--input=/etc/hostname", "- 5 lessons from shipping a quant model"):
+            res = tools_bridge.score_hook(hook)
+            self.assertNotEqual(res.get("verdict"), "ERROR", (hook, res))
+            self.assertEqual(res.get("hook"), hook)
+            self.assertIn("score", res)
+
+
 if __name__ == "__main__":
     unittest.main()

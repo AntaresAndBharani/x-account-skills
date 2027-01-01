@@ -56,7 +56,9 @@ def count_text(text: str, *, premium: bool = False) -> dict[str, Any]:
 def score_hook(first_line: str) -> dict[str, Any]:
     if not first_line.strip():
         return {"score": 0.0, "verdict": "EMPTY", "formula": "", "formula_id": None, "flags": []}
-    _, data, stderr = _run_json_script("x-post/scripts/hookscore.py", ["--hook", first_line, "--json"])
+    # `--hook=<value>` binds the value to the option even when the draft starts with
+    # `-`/`--`, so untrusted text can never be parsed as another argparse option.
+    _, data, stderr = _run_json_script("x-post/scripts/hookscore.py", [f"--hook={first_line}", "--json"])
     if not isinstance(data, dict):
         return {"score": 0.0, "verdict": "ERROR", "error": stderr or "hookscore.py failed"}
     return data
